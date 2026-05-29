@@ -1,0 +1,58 @@
+# Ignore raw datasets and dataset archives
+face-detection-dataset/
+face-detection-dataset.zip
+oep-dataset/
+oep-dataset.zip
+organized_dataset/
+
+# Keep only the relevant OEP label metadata for the repo
+!oep-dataset/label_visualizations/
+!oep-dataset/label_visualizations/*.csv
+
+# Ignore large raw documents and notes
+*.docx
+*.pdf
+*.txt
+*.md
+!README.md
+!requirements.txt
+
+# Python cache and build artifacts
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.venv/
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# IDE / editor
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Environment variables
+.env
+.env.*
+
+# Large model binaries / checkpoints
+*.h5
+*.pb
+*.pt
+*.pth
+*.onnx
+*.tflite
+
+# Jupyter
+.ipynb_checkpoints/
+
+# OS
+Desktop.ini
