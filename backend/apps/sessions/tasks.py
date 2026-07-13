@@ -1,6 +1,7 @@
 import logging
 
 from celery import shared_task
+from django.db import models, transaction
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
@@ -25,7 +26,8 @@ BROWSER_EVENT_TYPES = frozenset({
 )
 def log_browser_event(session_id: str, event_name: str):
     from apps.sessions.models import EventLog, FlaggedEvent, ProctoringSession
-    from django.db import models
+    from asgiref.sync import async_to_sync
+    from channels.layers import get_channel_layer
 
     if event_name not in BROWSER_EVENT_TYPES:
         logger.warning('Unknown browser event: %s', event_name)
@@ -39,35 +41,41 @@ def log_browser_event(session_id: str, event_name: str):
     except ProctoringSession.DoesNotExist:
         return
 
-    log = EventLog.objects.create(
-        session=session,
-        event_type=event_name,
-        confidence_score=1.0,
-        raw_metadata={'source': 'browser'},
-    )
-    FlaggedEvent.objects.create(log=log)
-
-    ProctoringSession.objects.filter(pk=session.pk).update(
-        total_flags=models.F('total_flags') + 1
-    )
-
-    from channels.layers import get_channel_layer
-    from asgiref.sync import async_to_sync
+    try:
+        with transaction.atomic():
+            log = EventLog.objects.create(
+                session=session,
+                event_type=event_name,
+                confidence_score=1.0,
+                raw_metadata={'source': 'browser'},
+            )
+            FlaggedEvent.objects.create(log=log)
+            ProctoringSession.objects.filter(pk=session.pk).update(
+                total_flags=models.F('total_flags') + 1
+            )
+    except Exception as exc:
+        logger.error('Browser event flag persist error session=%s event=%s: %s', session_id, event_name, exc)
+        return
 
     channel_layer = get_channel_layer()
-    async_to_sync(channel_layer.group_send)(
-        f'proctors_{session.institution_id}',
-        {
-            'type': 'new_flag',
-            'session_id': str(session_id),
-            'flag_type': event_name,
-            'confidence': 1.0,
-            'flag_id': str(log.flag.id),
-            'student_name': session.lms_student_name,
-            'exam_name': session.lms_exam_name,
-            'timestamp': timezone.now().isoformat(),
-        },
-    )
+    if channel_layer is None:
+        return
+    try:
+        async_to_sync(channel_layer.group_send)(
+            f'proctors_{session.institution_id}',
+            {
+                'type': 'new_flag',
+                'session_id': str(session_id),
+                'flag_type': event_name,
+                'confidence': 1.0,
+                'flag_id': str(log.flag.id),
+                'student_name': session.lms_student_name,
+                'exam_name': session.lms_exam_name,
+                'timestamp': timezone.now().isoformat(),
+            },
+        )
+    except Exception as exc:
+        logger.error('Browser event channel broadcast error session=%s: %s', session_id, exc)
 
 
 @shared_task(
