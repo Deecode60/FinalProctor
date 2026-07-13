@@ -7,15 +7,17 @@ channel layer so the MonitoringConsumer can forward them to the browser.
 """
 import base64
 import logging
-import time
-from io import BytesIO
+import warnings
 
 import numpy as np
+
+# Suppress mediapipe's internal deprecation noise — harmless, not from our code.
+warnings.filterwarnings('ignore', category=UserWarning, module='google.protobuf')
 from asgiref.sync import async_to_sync
 from celery import shared_task
 from channels.layers import get_channel_layer
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
@@ -29,10 +31,25 @@ _MP_HOLISTIC = None
 def _get_yolo():
     global _YOLO_MODEL
     if _YOLO_MODEL is None:
+        import torch
         from ultralytics import YOLO
-        model_path = getattr(settings, 'YOLO_MODEL_PATH', 'ai_engine/weights/yolov8n.pt')
-        _YOLO_MODEL = YOLO(model_path)
-        logger.info('YOLO model loaded: %s', model_path)
+        # ultralytics 8.2 uses torch.load internally. PyTorch 2.6 changed the
+        # default to weights_only=True, which blocks the many custom torch
+        # classes inside a YOLO checkpoint. We patch torch.load for this one
+        # call so the load uses weights_only=False (safe: official weights).
+        _orig_load = torch.load
+
+        def _compat_load(f, *args, **kwargs):
+            kwargs.setdefault('weights_only', False)
+            return _orig_load(f, *args, **kwargs)
+
+        torch.load = _compat_load
+        try:
+            model_path = getattr(settings, 'YOLO_MODEL_PATH', 'ai_engine/weights/yolov8n.pt')
+            _YOLO_MODEL = YOLO(model_path)
+            logger.info('YOLO model loaded: %s', model_path)
+        finally:
+            torch.load = _orig_load  # always restore original, even on error
     return _YOLO_MODEL
 
 
@@ -173,6 +190,8 @@ def _extract_mediapipe_features(frame):
 
 def _push_flag_to_channel(session_id: str, flag_type: str, confidence: float):
     channel_layer = get_channel_layer()
+    if channel_layer is None:
+        return
     group = f'session_{session_id}'
     async_to_sync(channel_layer.group_send)(group, {
         'type': 'session_flag',
@@ -185,6 +204,8 @@ def _push_flag_to_proctors(institution_id: str, session_id: str, flag_type: str,
                             confidence: float, flag_id: str, student_name: str,
                             exam_name: str):
     channel_layer = get_channel_layer()
+    if channel_layer is None:
+        return
     group = f'proctors_{institution_id}'
     async_to_sync(channel_layer.group_send)(group, {
         'type': 'new_flag',
@@ -198,21 +219,21 @@ def _push_flag_to_proctors(institution_id: str, session_id: str, flag_type: str,
     })
 
 
-def _create_flag(session, event_type: str, confidence: float, metadata: dict) -> 'FlaggedEvent':
-    from apps.sessions.models import EventLog, FlaggedEvent
+def _create_flag(session, event_type: str, confidence: float, metadata: dict):
+    from apps.sessions.models import EventLog, FlaggedEvent, ProctoringSession
 
-    log = EventLog.objects.create(
-        session=session,
-        event_type=event_type,
-        confidence_score=confidence,
-        raw_metadata=metadata,
-    )
-    flag = FlaggedEvent.objects.create(log=log)
+    with transaction.atomic():
+        log = EventLog.objects.create(
+            session=session,
+            event_type=event_type,
+            confidence_score=confidence,
+            raw_metadata=metadata,
+        )
+        flag = FlaggedEvent.objects.create(log=log)
+        ProctoringSession.objects.filter(pk=session.pk).update(
+            total_flags=models.F('total_flags') + 1
+        )
 
-    from apps.sessions.models import ProctoringSession
-    ProctoringSession.objects.filter(pk=session.pk).update(
-        total_flags=models.F('total_flags') + 1
-    )
     return flag
 
 
@@ -285,6 +306,10 @@ def process_video_frame(self, session_id: str, frame_b64: str):
     for event_type, confidence, metadata in flags_raised:
         try:
             flag = _create_flag(session, event_type, confidence, metadata)
+        except Exception as exc:
+            logger.error('Flag persist error session=%s type=%s: %s', session_id, event_type, exc)
+            continue
+        try:
             _push_flag_to_channel(session_id, event_type, confidence)
             _push_flag_to_proctors(
                 str(session.institution_id),
@@ -296,7 +321,7 @@ def process_video_frame(self, session_id: str, frame_b64: str):
                 session.lms_exam_name,
             )
         except Exception as exc:
-            logger.error('Flag persist error session=%s type=%s: %s', session_id, event_type, exc)
+            logger.error('Channel broadcast error session=%s type=%s: %s', session_id, event_type, exc)
 
 
 @shared_task(
@@ -360,6 +385,10 @@ def process_audio_chunk(self, session_id: str, audio_b64: str):
                 confidence,
                 {'speech_ratio': round(speech_ratio, 3), 'speech_frames': speech_frames},
             )
+        except Exception as exc:
+            logger.error('Audio flag persist error session=%s: %s', session_id, exc)
+            return
+        try:
             _push_flag_to_channel(session_id, 'audio_detected', confidence)
             _push_flag_to_proctors(
                 str(session.institution_id),
@@ -371,4 +400,4 @@ def process_audio_chunk(self, session_id: str, audio_b64: str):
                 session.lms_exam_name,
             )
         except Exception as exc:
-            logger.error('Audio flag error session=%s: %s', session_id, exc)
+            logger.error('Audio channel broadcast error session=%s: %s', session_id, exc)
