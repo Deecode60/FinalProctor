@@ -6,9 +6,9 @@ from .models import Institution, User
 
 @admin.register(Institution)
 class InstitutionAdmin(admin.ModelAdmin):
-    list_display = ('name', 'email_domain', 'country', 'created_at')
+    list_display = ('name', 'email_domain', 'is_active', 'created_at')
     search_fields = ('name', 'email_domain')
-    readonly_fields = ('api_key', 'webhook_secret', 'created_at', 'updated_at')
+    readonly_fields = ('api_key', 'webhook_secret', 'created_at')
 
 
 @admin.register(User)

@@ -52,8 +52,8 @@ class InstitutionViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         if self.request.user.is_superuser:
-            return Institution.objects.all()
-        return Institution.objects.filter(id=self.request.user.institution_id)
+            return Institution.objects.all().order_by('name')
+        return Institution.objects.filter(id=self.request.user.institution_id).order_by('name')
 
     def get_serializer_class(self):
         if self.action in ('retrieve', 'update', 'partial_update'):
@@ -69,7 +69,7 @@ class UserViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         return User.objects.filter(institution=self.request.user.institution).select_related(
             'institution', 'department'
-        )
+        ).order_by('name')
 
     @action(detail=True, methods=['post'], url_path='deactivate')
     def deactivate(self, request, pk=None):
