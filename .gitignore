@@ -1,58 +1,120 @@
-# Ignore raw datasets and dataset archives
-face-detection-dataset/
-face-detection-dataset.zip
-oep-dataset/
-oep-dataset.zip
-organized_dataset/
+# ─── Python environments ──────────────────────────────────────────────────────
+venv/
+.venv/
+env/
+ENV/
 
-# Keep only the relevant OEP label metadata for the repo
-!oep-dataset/label_visualizations/
-!oep-dataset/label_visualizations/*.csv
-
-# Ignore large raw documents and notes
-*.docx
-*.pdf
-*.txt
-*.md
-!README.md
-!requirements.txt
-
-# Python cache and build artifacts
+# ─── Python cache / build artifacts ──────────────────────────────────────────
 __pycache__/
 *.py[cod]
 *.pyo
 *.pyd
-.Python
-env/
-venv/
-.venv/
 *.egg-info/
 dist/
 build/
 .eggs/
+*.so
 
-# IDE / editor
+# ─── Secrets — never commit real env files ────────────────────────────────────
+.env
+.env.*
+!.env.example
+
+# ─── Django generated dirs ────────────────────────────────────────────────────
+backend/staticfiles/
+backend/media/
+*.sqlite3
+db.sqlite3
+
+# ─── Node / React ─────────────────────────────────────────────────────────────
+frontend/node_modules/
+frontend/build/
+frontend/dist/
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+.npm/
+.yarn/
+
+# ─── Model weights & ML binaries (use a download script instead) ──────────────
+*.pt
+*.pth
+*.h5
+*.pb
+*.onnx
+*.tflite
+*.joblib
+*.pkl
+backend/ai_engine/weights/
+
+# ─── Untracked bulk data (datasets, results, docs) ───────────────────────────
+untracked/
+
+# ─── Datasets — too large for git, use DVC or download scripts ───────────────
+DMS_Combined.v2i.yolov8.zip
+*.zip
+dms/
+oep-dataset/
+Students suspicious behaviors detection dataset_V1.csv
+
+# ─── Generated experiment output ──────────────────────────────────────────────
+phase1_results/
+
+# ─── Video / audio files ──────────────────────────────────────────────────────
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+*.wav
+*.mp3
+*.ogg
+
+# ─── Root-level generated logs ────────────────────────────────────────────────
+extraction_log.txt
+extraction_err.txt
+phone_training_log.txt
+phone_training_log2.txt
+
+# ─── Project admin / documentation (live outside the repo) ───────────────────
+project-data-local/
+Table_1.docx
+Table_2.docx
+IMPLEMENTATION_STATUS.md
+*.docx
+*.pdf
+
+# ─── Jupyter ──────────────────────────────────────────────────────────────────
+.ipynb_checkpoints/
+*.ipynb
+
+# ─── IDE / OS ─────────────────────────────────────────────────────────────────
 .vscode/
 .idea/
 *.swp
 *.swo
+*~
 .DS_Store
 Thumbs.db
-
-# Environment variables
-.env
-.env.*
-
-# Large model binaries / checkpoints
-*.h5
-*.pb
-*.pt
-*.pth
-*.onnx
-*.tflite
-
-# Jupyter
-.ipynb_checkpoints/
-
-# OS
 Desktop.ini
+ehthumbs.db
+
+# ─── Docker volumes / runtime ─────────────────────────────────────────────────
+docker/volumes/
+postgres_data/
+redis_data/
+
+# ─── Coverage / test output ───────────────────────────────────────────────────
+.coverage
+htmlcov/
+.pytest_cache/
+coverage.xml
+*.cover
+
+# ─── Logs ─────────────────────────────────────────────────────────────────────
+*.log
+logs/
+
+# ─── Celery ───────────────────────────────────────────────────────────────────
+celerybeat-schedule
+celerybeat.pid
