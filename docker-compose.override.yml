@@ -1,0 +1,39 @@
+services:
+  django:
+    build:
+      target: development
+    command: python manage.py runserver 0.0.0.0:8000
+    volumes:
+      - ./backend:/app
+      - media_files:/app/media
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.development
+    ports:
+      - "8000:8000"
+
+  celery_worker:
+    build:
+      target: development
+    command: >
+      celery -A config.celery worker
+      --loglevel=debug
+      --queues=default,detection,notifications
+      --concurrency=2
+      --pool=solo
+    volumes:
+      - ./backend:/app
+      - media_files:/app/media
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.development
+
+  celery_beat:
+    build:
+      target: development
+    volumes:
+      - ./backend:/app
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.development
+
+  nginx:
+    ports:
+      - "80:80"

@@ -1,0 +1,137 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - internal
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - internal
+
+  django:
+    build:
+      context: .
+      dockerfile: docker/django/Dockerfile
+      target: production
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py collectstatic --noinput &&
+             gunicorn config.asgi:application
+             -k uvicorn.workers.UvicornWorker
+             --workers 4
+             --bind 0.0.0.0:8000
+             --timeout 120
+             --access-logfile -
+             --error-logfile -"
+    volumes:
+      - media_files:/app/media
+      - static_files:/app/staticfiles
+    env_file: .env
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.production
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - internal
+      - public
+
+  celery_worker:
+    build:
+      context: .
+      dockerfile: docker/django/Dockerfile
+      target: production
+    command: >
+      celery -A config.celery worker
+      --loglevel=info
+      --queues=default,detection,notifications
+      --concurrency=4
+      --max-tasks-per-child=100
+    volumes:
+      - media_files:/app/media
+    env_file: .env
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.production
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - internal
+
+  celery_beat:
+    build:
+      context: .
+      dockerfile: docker/django/Dockerfile
+      target: production
+    command: >
+      celery -A config.celery beat
+      --loglevel=info
+      --scheduler django_celery_beat.schedulers:DatabaseScheduler
+    env_file: .env
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.production
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - internal
+
+  nginx:
+    build:
+      context: .
+      dockerfile: docker/nginx/Dockerfile
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - static_files:/static:ro
+      - media_files:/media:ro
+      - ./docker/nginx/certs:/etc/nginx/certs:ro
+    depends_on:
+      - django
+    restart: unless-stopped
+    networks:
+      - public
+
+volumes:
+  postgres_data:
+  redis_data:
+  media_files:
+  static_files:
+
+networks:
+  internal:
+    driver: bridge
+  public:
+    driver: bridge
