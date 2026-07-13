@@ -1,0 +1,12 @@
+numpy
+pandas
+matplotlib
+opencv-python
+scikit-learn
+joblib
+scikit-image
+mediapipe
+ultralytics
+roboflow
+pyaudio
+webrtcvad
