@@ -24,6 +24,8 @@ class Institution(models.Model):
         db_table = 'institutions'
 
     def save(self, *args, **kwargs):
+        # Normalise domain — strip leading @ if admin accidentally typed it
+        self.email_domain = self.email_domain.lstrip('@').lower().strip()
         if not self.api_key:
             self.api_key = secrets.token_urlsafe(48)
         if not self.webhook_secret:
