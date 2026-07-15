@@ -25,13 +25,9 @@ psycopg2-binary==2.9.9
 # ── LTI 1.3 ──────────────────────────────────────────────────────────────────
 PyLTI1p3==1.3.2
 
-# ── AI / Detection ────────────────────────────────────────────────────────────
-ultralytics==8.2.0
-mediapipe==0.10.14
-opencv-python-headless==4.9.0.80
-numpy==1.26.4
-scikit-learn==1.4.2
-joblib==1.4.0
+
+# ── Admin UI ──────────────────────────────────────────────────────────────────
+django-unfold==0.38.0
 
 # ── Utilities ─────────────────────────────────────────────────────────────────
 Pillow==10.3.0
@@ -39,4 +35,4 @@ python-dotenv==1.0.1
 boto3==1.34.69
 PyJWT==2.8.0
 requests==2.31.0
-webrtcvad==2.0.10
+# AI/ML packages are in ai.txt — installed as a separate cached Docker layer

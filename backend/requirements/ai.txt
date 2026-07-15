@@ -1,0 +1,9 @@
+# Heavy AI/ML packages — installed in a separate Docker layer so they stay
+# cached even when base.txt or development.txt change.
+ultralytics==8.2.0
+mediapipe==0.10.14
+opencv-python-headless==4.9.0.80
+numpy==1.26.4
+scikit-learn==1.4.2
+joblib==1.4.0
+webrtcvad==2.0.10
