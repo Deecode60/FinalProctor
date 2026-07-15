@@ -2,6 +2,8 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+from django.urls import reverse_lazy
+
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 SECRET_KEY = os.environ['SECRET_KEY']
@@ -9,6 +11,9 @@ SECRET_KEY = os.environ['SECRET_KEY']
 ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', '').split(',')
 
 DJANGO_APPS = [
+    'unfold',
+    'unfold.contrib.filters',
+    'unfold.contrib.forms',
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -74,12 +79,7 @@ ASGI_APPLICATION = 'config.asgi.application'
 AUTH_USER_MODEL = 'accounts.User'
 
 # ── Password validation ───────────────────────────────────────────────────────
-AUTH_PASSWORD_VALIDATORS = [
-    {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
-    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator', 'OPTIONS': {'min_length': 8}},
-    {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
-    {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
-]
+AUTH_PASSWORD_VALIDATORS = []  # Validation handled by RegisterUserSerializer._validate_password_strength
 
 # ── Internationalisation ──────────────────────────────────────────────────────
 LANGUAGE_CODE = 'en-us'
@@ -98,7 +98,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # ── Django REST Framework ─────────────────────────────────────────────────────
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
+        'apps.accounts.authentication.CookieJWTAuthentication',
     ],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
@@ -113,8 +113,8 @@ REST_FRAMEWORK = {
 
 # ── JWT ───────────────────────────────────────────────────────────────────────
 SIMPLE_JWT = {
-    'ACCESS_TOKEN_LIFETIME': timedelta(hours=24),
-    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),
+    'REFRESH_TOKEN_LIFETIME': timedelta(hours=8),
     'ROTATE_REFRESH_TOKENS': True,
     'BLACKLIST_AFTER_ROTATION': False,
     'ALGORITHM': 'HS256',
@@ -180,6 +180,9 @@ YOLO_MODEL_PATH = os.environ.get('YOLO_MODEL_PATH', 'ai_engine/weights/yolov8n.p
 # ── Application settings ──────────────────────────────────────────────────────
 FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:3000')
 
+# Force re-login after 10 minutes of no API activity (backend-enforced, stored in Redis)
+INACTIVITY_TIMEOUT = int(os.environ.get('INACTIVITY_TIMEOUT', 600))
+
 # Video snippet: 5s pre-flag + 5s post-flag (FR-52)
 SNIPPET_PRE_SECONDS = 5
 SNIPPET_POST_SECONDS = 5
@@ -193,3 +196,107 @@ DEFAULT_REVIEW_DEADLINE_HRS = 48
 # Minimum / maximum retention days (FR-82)
 MIN_RETENTION_DAYS = 30
 MAX_RETENTION_DAYS = 730
+
+# ── Admin UI (django-unfold) ──────────────────────────────────────────────────
+UNFOLD = {
+    "SITE_TITLE": "AI Proctoring",
+    "SITE_HEADER": "AI Proctoring System",
+    "SITE_URL": "/",
+    "SITE_SYMBOL": "security",
+    "SHOW_HISTORY": True,
+    "SHOW_VIEW_ON_SITE": False,
+    "COLORS": {
+        "primary": {
+            "50":  "240 249 255",
+            "100": "224 242 254",
+            "200": "186 230 253",
+            "300": "125 211 252",
+            "400": "56  189 248",
+            "500": "14  165 233",
+            "600": "2   132 199",
+            "700": "3   105 161",
+            "800": "7   89  133",
+            "900": "12  74  110",
+            "950": "8   47  73",
+        },
+    },
+    "SIDEBAR": {
+        "show_search": True,
+        "show_all_applications": False,
+        "navigation": [
+            {
+                "title": "Accounts",
+                "separator": True,
+                "collapsible": False,
+                "items": [
+                    {
+                        "title": "Institutions",
+                        "icon": "business",
+                        "link": reverse_lazy("admin:accounts_institution_changelist"),
+                    },
+                    {
+                        "title": "Users",
+                        "icon": "group",
+                        "link": reverse_lazy("admin:accounts_user_changelist"),
+                    },
+                ],
+            },
+            {
+                "title": "Academic Structure",
+                "separator": True,
+                "collapsible": True,
+                "items": [
+                    {
+                        "title": "Faculties",
+                        "icon": "school",
+                        "link": reverse_lazy("admin:institutions_faculty_changelist"),
+                    },
+                    {
+                        "title": "Departments",
+                        "icon": "apartment",
+                        "link": reverse_lazy("admin:institutions_department_changelist"),
+                    },
+                    {
+                        "title": "Courses",
+                        "icon": "menu_book",
+                        "link": reverse_lazy("admin:institutions_course_changelist"),
+                    },
+                ],
+            },
+            {
+                "title": "Exams",
+                "separator": True,
+                "collapsible": False,
+                "items": [
+                    {
+                        "title": "Exam Records",
+                        "icon": "quiz",
+                        "link": reverse_lazy("admin:exams_examrecord_changelist"),
+                    },
+                    {
+                        "title": "Proctor Assignments",
+                        "icon": "assignment_ind",
+                        "link": reverse_lazy("admin:exams_examproctor_changelist"),
+                    },
+                ],
+            },
+            {
+                "title": "Proctoring",
+                "separator": True,
+                "collapsible": False,
+                "items": [
+                    {
+                        "title": "Sessions",
+                        "icon": "videocam",
+                        "link": reverse_lazy("admin:proctoring_sessions_proctoringsession_changelist"),
+                    },
+                    {
+                        "title": "Flagged Events",
+                        "icon": "flag",
+                        "link": reverse_lazy("admin:proctoring_sessions_flaggedevent_changelist"),
+                    },
+                ],
+            },
+        ],
+    },
+}
