@@ -1,51 +1,62 @@
-from rest_framework import permissions, viewsets
+from rest_framework import permissions, serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from apps.accounts.permissions import IsInstitutionAdmin, IsSameInstitution
+from apps.accounts.permissions import IsInstitutionAdmin, IsInstitutionAdminOrReadOnly
 from .models import Course, CourseProctor, Department, Faculty
 from .serializers import CoursePrctorSerializer, CourseSerializer, DepartmentSerializer, FacultySerializer
 
 
-class InstitutionScopedMixin:
-    """Automatically filter queryset to the request user's institution."""
-
-    institution_fk = 'institution'
-
-    def get_institution_filter(self):
-        return {self.institution_fk: self.request.user.institution}
+class FacultyViewSet(viewsets.ModelViewSet):
+    serializer_class = FacultySerializer
+    permission_classes = (permissions.IsAuthenticated, IsInstitutionAdminOrReadOnly)
 
     def get_queryset(self):
-        return self.queryset.filter(**self.get_institution_filter())
+        return Faculty.objects.filter(
+            institution=self.request.user.institution
+        ).select_related('institution')
 
     def perform_create(self, serializer):
-        serializer.save(**self.get_institution_filter())
-
-
-class FacultyViewSet(InstitutionScopedMixin, viewsets.ModelViewSet):
-    queryset = Faculty.objects.select_related('institution')
-    serializer_class = FacultySerializer
-    permission_classes = (permissions.IsAuthenticated, IsInstitutionAdmin)
+        # Institution is always taken from the logged-in admin — never from request body
+        serializer.save(institution=self.request.user.institution)
 
 
 class DepartmentViewSet(viewsets.ModelViewSet):
     serializer_class = DepartmentSerializer
-    permission_classes = (permissions.IsAuthenticated, IsInstitutionAdmin)
+    permission_classes = (permissions.IsAuthenticated, IsInstitutionAdminOrReadOnly)
 
     def get_queryset(self):
         return Department.objects.filter(
             faculty__institution=self.request.user.institution
-        ).select_related('faculty')
+        ).select_related('faculty__institution')
+
+    def perform_create(self, serializer):
+        faculty = serializer.validated_data['faculty']
+        # Ensure the faculty belongs to the admin's institution
+        if faculty.institution != self.request.user.institution:
+            raise serializers.ValidationError(
+                {'faculty': 'This faculty does not belong to your institution.'}
+            )
+        serializer.save()
 
 
 class CourseViewSet(viewsets.ModelViewSet):
     serializer_class = CourseSerializer
-    permission_classes = (permissions.IsAuthenticated, IsInstitutionAdmin)
+    permission_classes = (permissions.IsAuthenticated, IsInstitutionAdminOrReadOnly)
 
     def get_queryset(self):
         return Course.objects.filter(
             department__faculty__institution=self.request.user.institution
-        ).select_related('department__faculty')
+        ).select_related('department__faculty__institution')
+
+    def perform_create(self, serializer):
+        department = serializer.validated_data['department']
+        # Ensure the department belongs to the admin's institution
+        if department.faculty.institution != self.request.user.institution:
+            raise serializers.ValidationError(
+                {'department': 'This department does not belong to your institution.'}
+            )
+        serializer.save()
 
     @action(detail=True, methods=['get'], url_path='proctors')
     def proctors(self, request, pk=None):

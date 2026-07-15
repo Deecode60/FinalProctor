@@ -1,31 +1,34 @@
 from rest_framework import serializers
 
-from .models import Faculty, Department, Course, CourseProctor
-
-
-class DepartmentSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Department
-        fields = ('id', 'name', 'faculty')
-        read_only_fields = ('id',)
+from .models import Course, CourseProctor, Department, Faculty
 
 
 class FacultySerializer(serializers.ModelSerializer):
-    departments = DepartmentSerializer(many=True, read_only=True)
+    institution_name = serializers.CharField(source='institution.name', read_only=True)
 
     class Meta:
         model = Faculty
-        fields = ('id', 'name', 'institution', 'departments')
-        read_only_fields = ('id',)
+        fields = ('id', 'name', 'institution_name')
+        read_only_fields = ('id', 'institution_name')
+
+
+class DepartmentSerializer(serializers.ModelSerializer):
+    faculty_name = serializers.CharField(source='faculty.name', read_only=True)
+
+    class Meta:
+        model = Department
+        fields = ('id', 'name', 'faculty', 'faculty_name')
+        read_only_fields = ('id', 'faculty_name')
 
 
 class CourseSerializer(serializers.ModelSerializer):
     department_name = serializers.CharField(source='department.name', read_only=True)
+    faculty_name = serializers.CharField(source='department.faculty.name', read_only=True)
 
     class Meta:
         model = Course
-        fields = ('id', 'course_code', 'course_name', 'department', 'department_name', 'moodle_course_id')
-        read_only_fields = ('id',)
+        fields = ('id', 'course_code', 'course_name', 'department', 'department_name', 'faculty_name', 'moodle_course_id')
+        read_only_fields = ('id', 'department_name', 'faculty_name')
 
 
 class CoursePrctorSerializer(serializers.ModelSerializer):
