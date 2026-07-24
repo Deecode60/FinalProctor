@@ -1,6 +1,13 @@
 from rest_framework import serializers
 
-from .models import Course, CourseProctor, Department, Faculty
+from .models import AcademicSession, Course, CourseProctor, Department, Faculty
+
+
+class AcademicSessionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AcademicSession
+        fields = ('id', 'name', 'created_at')
+        read_only_fields = ('id', 'created_at')
 
 
 class FacultySerializer(serializers.ModelSerializer):

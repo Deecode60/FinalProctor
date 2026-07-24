@@ -3,8 +3,14 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from apps.accounts.permissions import IsInstitutionAdmin, IsInstitutionAdminOrReadOnly
-from .models import Course, CourseProctor, Department, Faculty
-from .serializers import CoursePrctorSerializer, CourseSerializer, DepartmentSerializer, FacultySerializer
+from .models import AcademicSession, Course, CourseProctor, Department, Faculty
+from .serializers import AcademicSessionSerializer, CoursePrctorSerializer, CourseSerializer, DepartmentSerializer, FacultySerializer
+
+
+class AcademicSessionViewSet(viewsets.ReadOnlyModelViewSet):
+    serializer_class = AcademicSessionSerializer
+    permission_classes = (permissions.IsAuthenticated,)
+    queryset = AcademicSession.objects.all().order_by('-created_at')
 
 
 class FacultyViewSet(viewsets.ModelViewSet):
@@ -69,5 +75,10 @@ class CourseViewSet(viewsets.ModelViewSet):
         course = self.get_object()
         serializer = CoursePrctorSerializer(data={**request.data, 'course': course.pk})
         serializer.is_valid(raise_exception=True)
+        proctor = serializer.validated_data['proctor']
+        if proctor.institution_id != request.user.institution_id:
+            raise serializers.ValidationError(
+                {'proctor': 'This proctor does not belong to your institution.'}
+            )
         serializer.save()
         return Response(serializer.data, status=201)

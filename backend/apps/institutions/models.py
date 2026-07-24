@@ -3,6 +3,24 @@ import uuid
 from django.db import models
 
 
+SEMESTER_CHOICES = [
+    ('first', 'First Semester'),
+    ('second', 'Second Semester'),
+]
+
+
+class AcademicSession(models.Model):
+    name = models.CharField(max_length=20, unique=True)  # e.g. "2024/2025"
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'academic_sessions'
+        ordering = ['-name']
+
+    def __str__(self):
+        return self.name
+
+
 class Faculty(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     institution = models.ForeignKey(
@@ -49,15 +67,16 @@ class Course(models.Model):
     )
     course_code = models.CharField(max_length=20)
     course_name = models.CharField(max_length=255)
+    semester = models.CharField(max_length=10, choices=SEMESTER_CHOICES)
     moodle_course_id = models.CharField(max_length=255, blank=True, null=True)
 
     class Meta:
         db_table = 'courses'
         unique_together = ('department', 'course_code')
-        ordering = ['course_code']
+        ordering = ['semester', 'course_code']
 
     def __str__(self):
-        return f'{self.course_code} — {self.course_name}'
+        return f'{self.course_code} — {self.course_name} ({self.get_semester_display()})'
 
 
 class CourseProctor(models.Model):
