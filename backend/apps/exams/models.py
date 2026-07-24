@@ -10,6 +10,10 @@ def _generate_exam_code() -> str:
 
 
 class ExamRecord(models.Model):
+    class Semester(models.TextChoices):
+        FIRST = 'first', 'First Semester'
+        SECOND = 'second', 'Second Semester'
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     institution = models.ForeignKey(
         'accounts.Institution',
@@ -20,6 +24,19 @@ class ExamRecord(models.Model):
         'institutions.Course',
         on_delete=models.CASCADE,
         related_name='exam_records',
+    )
+    academic_session = models.ForeignKey(
+        'institutions.AcademicSession',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='exam_records',
+    )
+    semester = models.CharField(
+        max_length=10,
+        choices=Semester.choices,
+        null=True,
+        blank=True,
     )
     exam_name = models.CharField(max_length=255)
     scheduled_date = models.DateField()
