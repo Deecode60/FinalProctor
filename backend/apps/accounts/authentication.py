@@ -77,6 +77,7 @@ class CookieJWTAuthentication(JWTAuthentication):
             try:
                 validated = self.get_validated_token(cookie_token)
                 user = self.get_user(validated)
+                self._enforce_verified(user)
                 self._enforce_activity(user.id)
                 touch_activity(user.id)
                 return user, validated
@@ -86,9 +87,18 @@ class CookieJWTAuthentication(JWTAuthentication):
         result = super().authenticate(request)
         if result is not None:
             user, validated = result
+            self._enforce_verified(user)
             self._enforce_activity(user.id)
             touch_activity(user.id)
         return result
+
+    @staticmethod
+    def _enforce_verified(user) -> None:
+        if not user.email_verified:
+            raise AuthenticationFailed(
+                'Your email address has not been verified.',
+                code='email_not_verified',
+            )
 
     @staticmethod
     def _enforce_activity(user_id: int) -> None:

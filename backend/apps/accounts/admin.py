@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from unfold.admin import ModelAdmin, StackedInline, TabularInline
 
-from .models import Institution, User
+from .models import EmailOTP, Institution, User
 
 
 # ── Hide celery internals ─────────────────────────────────────────────────────
@@ -63,7 +63,7 @@ class InstitutionAdmin(ModelAdmin):
 
 @admin.register(User)
 class UserAdmin(ModelAdmin, BaseUserAdmin):
-    list_display = ('email', 'name', 'role', 'institution', 'is_active')
+    list_display = ('email', 'name', 'role', 'institution', 'email_verified', 'is_active')
     list_filter = ('role', 'is_active', 'institution')
     search_fields = ('email', 'name')
     ordering = ('email',)
@@ -78,7 +78,7 @@ class UserAdmin(ModelAdmin, BaseUserAdmin):
         (None, {'fields': ('email', 'password')}),
         ('Personal', {'fields': ('name',)}),
         ('Role & Institution', {'fields': ('role', 'institution', 'department')}),
-        ('Permissions', {'fields': ('is_active', 'is_staff', 'is_superuser', 'groups', 'user_permissions')}),
+        ('Permissions', {'fields': ('is_active', 'email_verified', 'is_staff', 'is_superuser', 'groups', 'user_permissions')}),
         ('Dates', {'fields': ('last_login', 'created_at')}),
     )
     add_fieldsets = (
@@ -87,3 +87,19 @@ class UserAdmin(ModelAdmin, BaseUserAdmin):
             'fields': ('email', 'name', 'role', 'institution', 'password1', 'password2'),
         }),
     )
+
+
+# ── EmailOTP ──────────────────────────────────────────────────────────────────
+
+@admin.register(EmailOTP)
+class EmailOTPAdmin(ModelAdmin):
+    list_display = ('user', 'code', 'created_at', 'is_used', 'is_expired')
+    list_filter = ('is_used',)
+    search_fields = ('user__email',)
+    readonly_fields = ('user', 'code', 'created_at', 'is_used')
+    ordering = ('-created_at',)
+
+    def is_expired(self, obj):
+        return obj.is_expired
+    is_expired.boolean = True
+    is_expired.short_description = 'Expired'

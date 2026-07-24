@@ -77,6 +77,8 @@ class User(AbstractBaseUser, PermissionsMixin):
     )
     name = models.CharField(max_length=255)
     email = models.EmailField(unique=True, db_index=True)
+    pending_email = models.EmailField(null=True, blank=True)
+    avatar = models.ImageField(upload_to='avatars/', null=True, blank=True)
     role = models.CharField(max_length=30, choices=Role.choices)
     email_verified = models.BooleanField(default=False)
     created_at = models.DateTimeField(default=timezone.now)
@@ -104,3 +106,43 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     def __str__(self):
         return f'{self.name} <{self.email}>'
+
+
+class PasswordResetToken(models.Model):
+    EXPIRY_SECONDS = 3600  # 1 hour
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='password_reset_tokens')
+    token = models.CharField(max_length=64, unique=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    is_used = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = 'password_reset_tokens'
+        ordering = ['-created_at']
+
+    @property
+    def is_expired(self) -> bool:
+        return (timezone.now() - self.created_at).total_seconds() > self.EXPIRY_SECONDS
+
+    def __str__(self):
+        return f'PasswordResetToken for {self.user.email}'
+
+
+class EmailOTP(models.Model):
+    EXPIRY_SECONDS = 900  # 15 minutes
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='email_otps')
+    code = models.CharField(max_length=6)
+    created_at = models.DateTimeField(auto_now_add=True)
+    is_used = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = 'email_otps'
+        ordering = ['-created_at']
+
+    @property
+    def is_expired(self) -> bool:
+        return (timezone.now() - self.created_at).total_seconds() > self.EXPIRY_SECONDS
+
+    def __str__(self):
+        return f'OTP for {self.user.email}'

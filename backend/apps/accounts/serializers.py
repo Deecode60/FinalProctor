@@ -1,9 +1,8 @@
-import re
-
 from rest_framework import serializers
 
 from apps.institutions.models import Department
 from .models import Institution, User
+from .utils import validate_password_strength
 
 
 class InstitutionSerializer(serializers.ModelSerializer):
@@ -23,28 +22,27 @@ class InstitutionDetailSerializer(InstitutionSerializer):
 
 class UserSerializer(serializers.ModelSerializer):
     institution_name = serializers.CharField(source='institution.name', read_only=True)
-    department_name = serializers.CharField(source='department.name', read_only=True)
+    department_name  = serializers.CharField(source='department.name', read_only=True)
+    avatar_url       = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ('id', 'name', 'email', 'role', 'institution_name', 'department_name', 'is_active')
-        read_only_fields = ('id', 'email', 'role', 'is_active')
+        fields = (
+            'id', 'name', 'email', 'role',
+            'institution_name', 'department_name',
+            'is_active', 'avatar', 'avatar_url',
+        )
+        read_only_fields = ('id', 'email', 'role', 'is_active', 'avatar_url')
+        extra_kwargs = {'avatar': {'write_only': False, 'required': False, 'allow_null': True}}
 
+    def get_avatar_url(self, obj):
+        if not obj.avatar:
+            return None
+        request = self.context.get('request')
+        if request:
+            return request.build_absolute_uri(obj.avatar.url)
+        return obj.avatar.url
 
-def _validate_password_strength(password: str):
-    errors = []
-    if len(password) < 8:
-        errors.append('Password must be at least 8 characters long.')
-    if not re.search(r'[A-Z]', password):
-        errors.append('Password must contain at least one uppercase letter.')
-    if not re.search(r'[a-z]', password):
-        errors.append('Password must contain at least one lowercase letter.')
-    if not re.search(r'\d', password):
-        errors.append('Password must contain at least one number.')
-    if not re.search(r'[^A-Za-z0-9]', password):
-        errors.append('Password must contain at least one special character (e.g. @, #, $, !).')
-    if errors:
-        raise serializers.ValidationError(errors)
 
 
 class RegisterUserSerializer(serializers.ModelSerializer):
@@ -72,7 +70,7 @@ class RegisterUserSerializer(serializers.ModelSerializer):
         if password != password_confirm:
             raise serializers.ValidationError({'password_confirm': 'Passwords do not match.'})
 
-        _validate_password_strength(password)
+        validate_password_strength(password)
         return attrs
 
     def create(self, validated_data):
@@ -100,5 +98,43 @@ class ChangePasswordSerializer(serializers.Serializer):
         return value
 
     def validate_new_password(self, value):
-        _validate_password_strength(value)
+        validate_password_strength(value)
         return value
+
+
+class RequestEmailChangeSerializer(serializers.Serializer):
+    new_email = serializers.EmailField()
+    password = serializers.CharField(write_only=True)
+
+    def validate_new_email(self, value):
+        value = value.strip().lower()
+        user = self.context['request'].user
+
+        if value == user.email:
+            raise serializers.ValidationError('This is already your current email address.')
+
+        domain = value.split('@')[1].lower()
+        institution = user.institution
+        if institution and getattr(institution, 'email_domain', None):
+            if domain != institution.email_domain.lower().strip():
+                raise serializers.ValidationError(
+                    'Domain not recognised. Use the email address provided by your institution.'
+                )
+
+        if User.objects.filter(email=value).exists():
+            raise serializers.ValidationError('An account with this email address already exists.')
+
+        return value
+
+    def validate_password(self, value):
+        user = self.context['request'].user
+        if not user.check_password(value):
+            raise serializers.ValidationError('Password is incorrect.')
+        return value
+
+
+class ConfirmEmailChangeSerializer(serializers.Serializer):
+    otp = serializers.CharField(max_length=6, min_length=6)
+
+    def validate_otp(self, value):
+        return value.strip()
