@@ -1,22 +1,23 @@
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import ExamRecord, ExamProctor
+from .models import ExamProctor, ExamRecord
 
 
 class ExamProctorSerializer(serializers.ModelSerializer):
     proctor_name = serializers.CharField(source='proctor.name', read_only=True)
+    proctor_email = serializers.EmailField(source='proctor.email', read_only=True)
 
     class Meta:
         model = ExamProctor
-        fields = ('id', 'proctor', 'proctor_name', 'assigned_at')
-        read_only_fields = ('id', 'assigned_at')
+        fields = ('id', 'proctor', 'proctor_name', 'proctor_email', 'assigned_at')
+        read_only_fields = ('id', 'proctor_name', 'proctor_email', 'assigned_at')
 
 
 class ExamRecordSerializer(serializers.ModelSerializer):
-    assigned_proctors = ExamProctorSerializer(many=True, read_only=True)
     course_code = serializers.CharField(source='course.course_code', read_only=True)
     course_name = serializers.CharField(source='course.course_name', read_only=True)
+    assigned_proctors = ExamProctorSerializer(many=True, read_only=True)
 
     class Meta:
         model = ExamRecord
@@ -26,7 +27,7 @@ class ExamRecordSerializer(serializers.ModelSerializer):
             'scheduled_date', 'scheduled_time',
             'assigned_proctors', 'created_at',
         )
-        read_only_fields = ('id', 'exam_code', 'created_at')
+        read_only_fields = ('id', 'exam_code', 'assigned_proctors', 'created_at')
 
     def validate(self, attrs):
         request = self.context.get('request')

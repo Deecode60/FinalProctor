@@ -63,12 +63,7 @@ class ExamRecord(models.Model):
         super().save(*args, **kwargs)
 
     def get_proctors(self):
-        """Return assigned proctors, falling back to course-level defaults."""
-        exam_proctors = self.assigned_proctors.select_related('proctor')
-        if exam_proctors.exists():
-            return [ep.proctor for ep in exam_proctors]
-        course_proctors = self.course.default_proctors.select_related('proctor')
-        return [cp.proctor for cp in course_proctors]
+        return [ep.proctor for ep in self.assigned_proctors.select_related('proctor')]
 
     def __str__(self):
         return f'{self.exam_name} ({self.exam_code})'
