@@ -28,7 +28,7 @@ class RuleDetector:
     MULTI_FACE_DURATION = 1.0   # second face must persist 1s to rule out hand/object artifacts
     HAND_FRAMES_THRESHOLD = 15
 
-    HEAD_SIGMA = 5.5   # head_yaw / head_pitch
+    HEAD_SIGMA = 7.0   # head_yaw / head_pitch
     GAZE_SIGMA = 3.5   # gaze_dx / gaze_dy
 
     def __init__(self, calibrator: Calibrator):

@@ -12,6 +12,20 @@ Run train_phone_detector.py once to enable full phone detection.
 from pathlib import Path
 import numpy as np
 
+# PyTorch 2.6 changed the default of torch.load's weights_only from False to True,
+# which blocks ultralytics' custom model classes from loading. ultralytics is a trusted
+# installed package, so we patch torch.load to keep weights_only=False as the default
+# whenever it is not explicitly set by the caller.
+try:
+    import torch as _torch
+    _orig_load = _torch.load
+    def _compat_load(*args, **kwargs):
+        kwargs.setdefault('weights_only', False)
+        return _orig_load(*args, **kwargs)
+    _torch.load = _compat_load
+except Exception:
+    pass
+
 # COCO class IDs for items that indicate potential cheating
 SUSPICIOUS_CLASSES = {
     63: ("Laptop",      (0, 0, 255)),
@@ -33,7 +47,7 @@ class PhoneDetector:
     Falls back to COCO pretrained YOLOv8s (screen-facing phones, books, laptops).
     """
 
-    def __init__(self, model_size: str = "s", conf_threshold: float = 0.25,
+    def __init__(self, model_size: str = "s", conf_threshold: float = 0.50,
                  coco_conf_threshold: float = 0.50):
         self.conf_threshold      = conf_threshold       # custom model (phone backs)
         self.coco_conf_threshold = coco_conf_threshold  # COCO model (higher — avoids background FP)

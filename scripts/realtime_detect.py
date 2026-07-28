@@ -64,7 +64,7 @@ phone_detector = None
 if not args.no_yolo:
     try:
         from src.features.phone_detector import PhoneDetector
-        phone_detector = PhoneDetector(model_size="s", conf_threshold=0.25)
+        phone_detector = PhoneDetector(model_size="s")
     except Exception as e:
         print(f"[YOLO] disabled: {e}")
 
@@ -426,6 +426,13 @@ while True:
     raw_feat  = extract_mediapipe_features(frame_rgb)
     elapsed   = time.time() - calibration_start
     frame_count += 1
+
+    # Low-light guard: iris landmark accuracy degrades sharply in poor lighting.
+    # Suppress gaze features so the calibrated sigma threshold doesn't fire on
+    # meaningless iris drift. calibrator.is_deviation() already returns False for None.
+    if np.mean(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)) < 60:
+        raw_feat["gaze_dx"] = None
+        raw_feat["gaze_dy"] = None
 
     # Buffer for ML windowing
     feature_buffer.append(features_to_df_row(raw_feat))
