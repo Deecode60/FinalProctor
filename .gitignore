@@ -118,3 +118,5 @@ logs/
 # ─── Celery ───────────────────────────────────────────────────────────────────
 celerybeat-schedule
 celerybeat.pid
+structure.txt
+POSTMAN TEST/create_proctor response
