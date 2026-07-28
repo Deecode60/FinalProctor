@@ -1,8 +1,10 @@
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.accounts.permissions import IsInstitutionAdmin, IsProctor
 from .models import FlaggedEvent, ProctoringSession
@@ -34,6 +36,10 @@ class ProctoringSessionViewSet(viewsets.ReadOnlyModelViewSet):
         if risk_filter:
             qs = qs.filter(risk_score=risk_filter)
 
+        exam_record_id = self.request.query_params.get('exam_record')
+        if exam_record_id:
+            qs = qs.filter(exam_record_id=exam_record_id)
+
         return qs.order_by('-started_at')
 
     def get_serializer_class(self):
@@ -59,11 +65,30 @@ class FlaggedEventViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = (permissions.IsAuthenticated, IsProctor)
 
     def get_queryset(self):
+        exam_record_id = self.request.query_params.get('exam_record')
+
+        if exam_record_id:
+            # Exam detail view: return ALL flags for this exam (including reviewed)
+            return FlaggedEvent.objects.filter(
+                log__session__institution=self.request.user.institution,
+                log__session__exam_record_id=exam_record_id,
+            ).select_related('log__session', 'reviewed_by').order_by('-flagged_at')
+
+        # Live review page: active sessions OR pending flags
         return FlaggedEvent.objects.filter(
-            log__session__institution=self.request.user.institution
-        ).select_related(
-            'log__session', 'reviewed_by'
-        ).order_by('-flagged_at')
+            log__session__institution=self.request.user.institution,
+        ).filter(
+            Q(log__session__status=ProctoringSession.Status.ACTIVE) |
+            Q(status=FlaggedEvent.Status.PENDING)
+        ).select_related('log__session', 'reviewed_by').order_by('-flagged_at')
+
+    @action(detail=False, methods=['get'], url_path='open-count')
+    def open_count(self, request):
+        count = FlaggedEvent.objects.filter(
+            log__session__institution=request.user.institution,
+            status=FlaggedEvent.Status.PENDING,
+        ).count()
+        return Response({'open_flags': count})
 
     @action(detail=True, methods=['post'], url_path='review')
     def review(self, request, pk=None):
@@ -95,3 +120,65 @@ class FlaggedEventViewSet(viewsets.ReadOnlyModelViewSet):
         flag.escalated_at = timezone.now()
         flag.save(update_fields=['escalated_at'])
         return Response({'detail': 'Escalated.'})
+
+
+class ProctorDashboardView(APIView):
+    permission_classes = (permissions.IsAuthenticated, IsProctor)
+
+    def get(self, request):
+        from apps.exams.models import ExamProctor, ExamRecord
+
+        user = request.user
+        today = timezone.now().date()
+
+        assigned_ids = list(
+            ExamProctor.objects.filter(proctor=user).values_list('exam_record_id', flat=True)
+        )
+
+        sessions_qs = ProctoringSession.objects.filter(
+            exam_record_id__in=assigned_ids,
+            institution=user.institution,
+        )
+
+        live_count = sessions_qs.filter(status=ProctoringSession.Status.ACTIVE).count()
+        completed_count = sessions_qs.filter(
+            status__in=[ProctoringSession.Status.COMPLETED, ProctoringSession.Status.TERMINATED]
+        ).count()
+
+        open_flags = FlaggedEvent.objects.filter(
+            log__session__institution=user.institution,
+            log__session__exam_record_id__in=assigned_ids,
+            status=FlaggedEvent.Status.PENDING,
+        ).count()
+
+        todays_exams = ExamRecord.objects.filter(
+            id__in=assigned_ids,
+            scheduled_date=today,
+        ).select_related('course', 'academic_session').prefetch_related('sessions')
+
+        todays_data = [
+            {
+                'id': str(e.id),
+                'exam_name': e.exam_name,
+                'exam_code': e.exam_code,
+                'course_code': e.course.course_code if e.course else '',
+                'scheduled_time': e.scheduled_time.strftime('%H:%M'),
+                'status': 'active' if e.sessions.filter(status='active').exists() else 'upcoming',
+            }
+            for e in todays_exams
+        ]
+
+        recent_flags = FlaggedEvent.objects.filter(
+            log__session__institution=user.institution,
+            log__session__exam_record_id__in=assigned_ids,
+            status=FlaggedEvent.Status.PENDING,
+        ).select_related('log__session', 'reviewed_by').order_by('-flagged_at')[:5]
+
+        return Response({
+            'assigned_exams': len(assigned_ids),
+            'live_sessions': live_count,
+            'open_flags': open_flags,
+            'completed_sessions': completed_count,
+            'todays_exams': todays_data,
+            'recent_flags': FlaggedEventSerializer(recent_flags, many=True).data,
+        })
