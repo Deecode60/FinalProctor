@@ -79,23 +79,3 @@ class Course(models.Model):
         return f'{self.course_code} — {self.course_name} ({self.get_semester_display()})'
 
 
-class CourseProctor(models.Model):
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    course = models.ForeignKey(
-        Course,
-        on_delete=models.CASCADE,
-        related_name='default_proctors',
-    )
-    proctor = models.ForeignKey(
-        'accounts.User',
-        on_delete=models.CASCADE,
-        related_name='default_courses',
-    )
-    assigned_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        db_table = 'course_proctors'
-        unique_together = ('course', 'proctor')
-
-    def __str__(self):
-        return f'{self.proctor.name} → {self.course.course_code}'

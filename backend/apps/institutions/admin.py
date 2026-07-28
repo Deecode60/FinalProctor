@@ -1,7 +1,7 @@
 from django.contrib import admin
 from unfold.admin import ModelAdmin, TabularInline
 
-from .models import AcademicSession, Course, CourseProctor, Department, Faculty
+from .models import AcademicSession, Course, Department, Faculty
 
 
 def _is_inst_admin(user):
@@ -9,7 +9,6 @@ def _is_inst_admin(user):
 
 
 # ── AcademicSession ───────────────────────────────────────────────────────────
-# Sessions are global (shared across institutions); only superusers manage them.
 
 @admin.register(AcademicSession)
 class AcademicSessionAdmin(ModelAdmin):
@@ -131,26 +130,3 @@ class CourseAdmin(ModelAdmin):
     @admin.display(description='Institution')
     def get_institution(self, obj):
         return obj.department.faculty.institution.name
-
-
-# ── CourseProctor ─────────────────────────────────────────────────────────────
-
-@admin.register(CourseProctor)
-class CourseProctorAdmin(ModelAdmin):
-    list_display = ('course', 'proctor')
-    list_filter  = ('course__department__faculty__institution',)
-
-    def get_queryset(self, request):
-        qs = super().get_queryset(request)
-        if request.user.is_superuser:
-            return qs
-        return qs.filter(course__department__faculty__institution=request.user.institution)
-
-    def has_add_permission(self, request):
-        return _is_inst_admin(request.user)
-
-    def has_change_permission(self, request, obj=None):
-        return _is_inst_admin(request.user)
-
-    def has_delete_permission(self, request, obj=None):
-        return _is_inst_admin(request.user)
