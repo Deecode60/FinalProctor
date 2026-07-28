@@ -116,8 +116,15 @@ class MonitoringConsumer(AsyncWebsocketConsumer):
 
     @database_sync_to_async
     def _get_session(self):
+        from consumers.middleware import SessionStudent
         try:
-            return ProctoringSession.objects.select_related('institution').get(
+            qs = ProctoringSession.objects.select_related('institution')
+            # SessionStudent (LTI student) is already bound to this session via their
+            # signed session JWT — no additional institution check needed.
+            # Real users (proctors/admins) must belong to the session's institution.
+            if not isinstance(self.user, SessionStudent):
+                qs = qs.filter(institution_id=self.user.institution_id)
+            return qs.get(
                 id=self.session_id,
                 status=ProctoringSession.Status.ACTIVE,
             )
