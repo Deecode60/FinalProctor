@@ -4,7 +4,12 @@ services:
       target: development
     command: >
       sh -c "python manage.py migrate --noinput --fake-initial &&
-             python manage.py runserver 0.0.0.0:8000"
+             gunicorn config.asgi:application
+             -k uvicorn.workers.UvicornWorker
+             --workers 2
+             --bind 0.0.0.0:8000
+             --timeout 120
+             --reload"
     volumes:
       - ./backend:/app
       - media_files:/app/media
