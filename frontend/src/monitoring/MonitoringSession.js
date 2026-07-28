@@ -16,7 +16,7 @@
  *   session.stop();
  */
 
-const WS_BASE = process.env.REACT_APP_WS_URL || `ws://${window.location.host}`;
+const WS_BASE = import.meta.env.VITE_WS_URL || `ws://${window.location.host}`;
 const VIDEO_FRAME_INTERVAL_MS = 1000;   // send one frame per second
 const AUDIO_CHUNK_INTERVAL_MS  = 3000;  // send 3 s of audio at a time
 const SNAPSHOT_INTERVAL_MS     = 45000; // periodic snapshot every 45 s
