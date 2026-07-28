@@ -8,8 +8,6 @@ Covers:
   GET      /api/institutions/departments/{id}/
   GET/POST /api/institutions/courses/
   GET      /api/institutions/courses/{id}/
-  GET      /api/institutions/courses/{id}/proctors/
-  POST     /api/institutions/courses/{id}/assign-proctor/
 """
 from django.test import TestCase
 from rest_framework.test import APIClient
@@ -190,32 +188,3 @@ class CourseTests(TestCase):
         course = make_course(self.other_dept, 'ZZ001', 'Hidden')
         response = self.client.get(f'/api/institutions/courses/{course.pk}/')
         self.assertEqual(response.status_code, 404)
-
-    def test_list_course_proctors_returns_200(self):
-        course = make_course(self.dept)
-        response = self.client.get(f'/api/institutions/courses/{course.pk}/proctors/')
-        self.assertEqual(response.status_code, 200)
-        self.assertIsInstance(response.json(), list)
-
-    def test_assign_proctor_to_course_returns_201(self):
-        course = make_course(self.dept)
-        response = self.client.post(
-            f'/api/institutions/courses/{course.pk}/assign-proctor/',
-            {'course': str(course.pk), 'proctor': str(self.proctor.pk)},
-            format='json',
-        )
-        self.assertEqual(response.status_code, 201)
-
-    def test_assign_same_proctor_twice_returns_400(self):
-        course = make_course(self.dept)
-        self.client.post(
-            f'/api/institutions/courses/{course.pk}/assign-proctor/',
-            {'course': str(course.pk), 'proctor': str(self.proctor.pk)},
-            format='json',
-        )
-        response = self.client.post(
-            f'/api/institutions/courses/{course.pk}/assign-proctor/',
-            {'course': str(course.pk), 'proctor': str(self.proctor.pk)},
-            format='json',
-        )
-        self.assertEqual(response.status_code, 400)

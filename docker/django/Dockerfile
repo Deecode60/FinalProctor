@@ -22,13 +22,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN addgroup --system --gid 1001 appgroup \
     && adduser --system --uid 1001 --gid 1001 --no-create-home appuser
 
+# ── AI layer — installed first so it stays cached when app code changes ───────
+COPY backend/requirements/ai.txt requirements/ai.txt
+RUN pip install -r requirements/ai.txt
+
 # ── Development stage ─────────────────────────────────────────────────────────
 FROM base AS development
 
 COPY backend/requirements/base.txt requirements/base.txt
 COPY backend/requirements/development.txt requirements/development.txt
 
-RUN pip install -r requirements/development.txt
+RUN pip install -r requirements/base.txt -r requirements/development.txt
 
 COPY backend/ .
 
@@ -44,7 +48,7 @@ FROM base AS production
 COPY backend/requirements/base.txt requirements/base.txt
 COPY backend/requirements/production.txt requirements/production.txt
 
-RUN pip install -r requirements/production.txt
+RUN pip install -r requirements/base.txt -r requirements/production.txt
 
 COPY backend/ .
 
