@@ -199,10 +199,9 @@ MAX_RETENTION_DAYS = 730
 
 # ── Admin UI (django-unfold) ──────────────────────────────────────────────────
 UNFOLD = {
-    "SITE_TITLE": "AI Proctoring",
-    "SITE_HEADER": "AI Proctoring System",
+    "SITE_TITLE": "FinalProctor",
+    "SITE_HEADER": "FinalProctor",
     "SITE_URL": "/",
-    "SITE_SYMBOL": "security",
     "SHOW_HISTORY": True,
     "SHOW_VIEW_ON_SITE": False,
     "COLORS": {
@@ -246,6 +245,11 @@ UNFOLD = {
                 "separator": True,
                 "collapsible": True,
                 "items": [
+                    {
+                        "title": "Academic Sessions",
+                        "icon": "calendar_today",
+                        "link": reverse_lazy("admin:institutions_academicsession_changelist"),
+                    },
                     {
                         "title": "Faculties",
                         "icon": "school",

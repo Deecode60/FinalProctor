@@ -19,7 +19,8 @@ DATABASES = {
 
 CORS_ALLOW_ALL_ORIGINS = True
 
-EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+# SMTP credentials come from .env — base.py already configures smtp.gmail.com
+# No console override here so real emails are sent during development
 
 INSTALLED_APPS += ['debug_toolbar']  # noqa: F405
 MIDDLEWARE.insert(1, 'debug_toolbar.middleware.DebugToolbarMiddleware')  # noqa: F405
