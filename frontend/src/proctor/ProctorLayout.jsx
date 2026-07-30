@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import useFlagCount from '../hooks/useFlagCount'
+import useExamCount from '../hooks/useExamCount'
 import UserPopover from './UserPopover'
 import api from '../api/axios'
 
@@ -71,6 +72,7 @@ export default function ProctorLayout({ me, onMeUpdate, page, setPage, examLabel
   const prevFlag = useRef(null)
 
   const flagCount = useFlagCount()
+  const examCount = useExamCount()
 
   /* Track mobile breakpoint reactively */
   useEffect(() => {
@@ -208,6 +210,7 @@ export default function ProctorLayout({ me, onMeUpdate, page, setPage, examLabel
           >
             <span className="ni-ic"><IcCal /></span>
             <span className="ni-lbl">My Exams</span>
+            {examCount > 0 && <span className="exam-cnt">{examCount}</span>}
           </button>
 
           <button

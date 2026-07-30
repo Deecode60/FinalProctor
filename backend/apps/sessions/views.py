@@ -141,8 +141,13 @@ class ProctorDashboardView(APIView):
         )
 
         live_count = sessions_qs.filter(status=ProctoringSession.Status.ACTIVE).count()
-        completed_count = sessions_qs.filter(
-            status__in=[ProctoringSession.Status.COMPLETED, ProctoringSession.Status.TERMINATED]
+        completed_count = ExamRecord.objects.filter(
+            id__in=assigned_ids,
+            scheduled_date__lt=today,
+        ).count()
+        upcoming_count = ExamRecord.objects.filter(
+            id__in=assigned_ids,
+            scheduled_date__gte=today,
         ).count()
 
         open_flags = FlaggedEvent.objects.filter(
@@ -176,6 +181,7 @@ class ProctorDashboardView(APIView):
 
         return Response({
             'assigned_exams': len(assigned_ids),
+            'upcoming_exams': upcoming_count,
             'live_sessions': live_count,
             'open_flags': open_flags,
             'completed_sessions': completed_count,

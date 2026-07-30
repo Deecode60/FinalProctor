@@ -115,6 +115,15 @@
 .flag-cnt.pop { animation: badge-pop .28s var(--ease) forwards, badge-glow 2.6s ease-in-out .28s infinite; }
 .sb.collapsed .flag-cnt { opacity: 0; max-width: 0; padding: 0; min-width: 0; overflow: hidden; pointer-events: none; }
 
+/* Exam count badge */
+.exam-cnt {
+  font-size: 10.5px; font-weight: 800; height: 19px; padding: 0 7px;
+  border-radius: 10px; background: var(--accent); color: #fff;
+  flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+  margin-left: auto; transition: opacity .2s, max-width .2s;
+}
+.sb.collapsed .exam-cnt { opacity: 0; max-width: 0; padding: 0; min-width: 0; overflow: hidden; pointer-events: none; }
+
 .ni-flag-ic { position: relative; }
 .flag-dot {
   position: absolute; top: -3px; right: -3px; width: 8px; height: 8px;

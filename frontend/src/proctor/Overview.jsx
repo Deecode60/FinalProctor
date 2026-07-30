@@ -122,7 +122,7 @@ export default function Overview({ onNavigate }) {
         />
         <StatCard
           icon={<IcCheck />}
-          label="Completed Sessions"
+          label="Completed Exams"
           value={data?.completed_sessions}
           accent="purple"
           loading={loading}
