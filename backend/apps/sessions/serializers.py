@@ -22,6 +22,7 @@ class FlaggedEventSerializer(serializers.ModelSerializer):
     session_total_flags = serializers.IntegerField(source='log.session.total_flags', read_only=True)
     reviewed_by_name = serializers.CharField(source='reviewed_by.name', read_only=True)
     severity = serializers.SerializerMethodField()
+    evidence_url = serializers.SerializerMethodField()
 
     class Meta:
         model = FlaggedEvent
@@ -30,7 +31,8 @@ class FlaggedEventSerializer(serializers.ModelSerializer):
             'student_name', 'student_id', 'exam_name',
             'event_type', 'confidence_score', 'timestamp',
             'severity', 'status', 'verdict', 'comments',
-            'video_snippet_path', 'flagged_at', 'reviewed_at', 'escalated_at',
+            'video_snippet_path', 'evidence_url',
+            'flagged_at', 'reviewed_at', 'escalated_at',
             'reviewed_by', 'reviewed_by_name', 'session_total_flags',
         )
         read_only_fields = ('id', 'flagged_at', 'reviewed_at', 'escalated_at')
@@ -42,6 +44,32 @@ class FlaggedEventSerializer(serializers.ModelSerializer):
         if score >= 0.75:
             return 'medium'
         return 'low'
+
+    def get_evidence_url(self, obj):
+        if not obj.video_snippet_path:
+            return None
+        from django.conf import settings
+        request = self.context.get('request')
+        path = f'{settings.MEDIA_URL}{obj.video_snippet_path}'
+        if request:
+            return request.build_absolute_uri(path)
+        return path
+
+
+class PeriodicSnapshotSerializer(serializers.ModelSerializer):
+    image_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PeriodicSnapshot
+        fields = ('id', 'captured_at', 'image_url')
+
+    def get_image_url(self, obj):
+        from django.conf import settings
+        request = self.context.get('request')
+        path = f'{settings.MEDIA_URL}{obj.image_path}'
+        if request:
+            return request.build_absolute_uri(path)
+        return path
 
 
 class ReviewFlagSerializer(serializers.Serializer):
@@ -79,6 +107,8 @@ class ProctoringSessionListSerializer(serializers.ModelSerializer):
     class Meta:
         model = ProctoringSession
         fields = (
-            'id', 'lms_student_name', 'lms_exam_name',
+            'id', 'lms_student_id', 'lms_student_name',
+            'lms_exam_id', 'lms_exam_name',
+            'exam_record',
             'status', 'risk_score', 'total_flags', 'confirmed_flags', 'started_at',
         )

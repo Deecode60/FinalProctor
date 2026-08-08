@@ -147,10 +147,13 @@ def save_flag_snippet(session_id: str, video_b64: str):
 
     rel_path = f'snippets/{session_id}/{filename}'
 
-    # Attach to the most recent pending flag for this session
+    # Attach to the most recent pending flag for this session.
+    # WAV audio evidence must not be overwritten — it is the only proof for
+    # audio_detected flags. JPEG snapshots CAN be overwritten by this better video clip.
     flag = (
         FlaggedEvent.objects
-        .filter(log__session_id=session_id, status=FlaggedEvent.Status.PENDING, video_snippet_path__isnull=True)
+        .filter(log__session_id=session_id, status=FlaggedEvent.Status.PENDING)
+        .exclude(video_snippet_path__endswith='.wav')
         .order_by('-flagged_at')
         .first()
     )
