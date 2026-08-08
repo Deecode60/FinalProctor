@@ -48,9 +48,10 @@ class MonitoringConsumer(AsyncWebsocketConsumer):
         logger.info('MonitoringConsumer connected: session=%s', self.session_id)
 
     async def disconnect(self, close_code):
-        await self.channel_layer.group_discard(self.room_group, self.channel_name)
+        if hasattr(self, 'room_group'):
+            await self.channel_layer.group_discard(self.room_group, self.channel_name)
         logger.info('MonitoringConsumer disconnected: session=%s code=%s',
-                    self.session_id, close_code)
+                    getattr(self, 'session_id', '?'), close_code)
 
     async def receive(self, text_data=None, bytes_data=None):
         try:

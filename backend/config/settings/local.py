@@ -1,6 +1,8 @@
 import os
 
 os.environ.setdefault('SECRET_KEY', 'local-dev-key-not-for-production')
+# Must be set before base.py loads so os.environ.get('REDIS_URL') picks it up
+os.environ.setdefault('REDIS_URL', 'redis://localhost:6379/0')
 
 from .base import *  # noqa
 
@@ -15,12 +17,15 @@ DATABASES = {
     }
 }
 
-# ── In-memory channel layer — no Redis needed ─────────────────────────────────
+# ── Redis channel layer — required so Celery tasks can push flags to consumers ─
 CHANNEL_LAYERS = {
     'default': {
-        'BACKEND': 'channels.layers.InMemoryChannelLayer',
+        'BACKEND': 'channels_redis.core.RedisChannelLayer',
+        'CONFIG': {'hosts': ['redis://localhost:6379/0']},
     }
 }
+
+CELERY_BROKER_URL = 'redis://localhost:6379/0'
 
 # ── Email — Gmail SMTP ────────────────────────────────────────────────────────
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
@@ -33,9 +38,7 @@ DEFAULT_FROM_EMAIL = 'FinalProctor <finalproctor@gmail.com>'
 
 CORS_ALLOW_ALL_ORIGINS = True
 
-# Redis running in WSL2 — enable inactivity tracking for local testing
-REDIS_URL = 'redis://localhost:6379/0'
-INACTIVITY_TIMEOUT = 0  # Disabled locally — Redis not running; set to 600 in production
+INACTIVITY_TIMEOUT = 0
 
 # Short token lifetimes for local testing — revert before going live
 from datetime import timedelta
