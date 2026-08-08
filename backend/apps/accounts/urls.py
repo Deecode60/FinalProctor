@@ -2,6 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from .views import (
+    AdminProctorListView,
     ChangePasswordView,
     ChangeUnverifiedEmailView,
     ConfirmEmailChangeView,
@@ -38,4 +39,5 @@ urlpatterns = [
     path('me/change-password/', ChangePasswordView.as_view(), name='change_password'),
     path('me/request-email-change/', RequestEmailChangeView.as_view(), name='request_email_change'),
     path('me/confirm-email-change/', ConfirmEmailChangeView.as_view(), name='confirm_email_change'),
+    path('admin/proctors/', AdminProctorListView.as_view(), name='admin_proctors'),
 ]

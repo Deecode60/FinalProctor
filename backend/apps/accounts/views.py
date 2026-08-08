@@ -444,6 +444,79 @@ class InstitutionViewSet(viewsets.ModelViewSet):
         return InstitutionSerializer
 
 
+class AdminProctorListView(APIView):
+    """
+    Admin-facing proctor list with per-session aggregated stats:
+    assigned exam count and open flag count per proctor.
+    """
+    permission_classes = (permissions.IsAuthenticated, IsInstitutionAdmin)
+
+    def get(self, request):
+        from apps.exams.models import ExamProctor, ExamRecord
+        from apps.sessions.models import FlaggedEvent
+
+        institution = request.user.institution
+        session_id = request.query_params.get('session_id')
+        faculty_id = request.query_params.get('faculty')
+        dept_id = request.query_params.get('department')
+
+        proctors_qs = User.objects.filter(
+            institution=institution,
+            role=User.Role.PROCTOR,
+        ).select_related('department__faculty')
+
+        if faculty_id:
+            proctors_qs = proctors_qs.filter(department__faculty_id=faculty_id)
+        if dept_id:
+            proctors_qs = proctors_qs.filter(department_id=dept_id)
+
+        exam_filter = {'institution': institution}
+        if session_id:
+            exam_filter['academic_session_id'] = session_id
+        exam_ids = list(ExamRecord.objects.filter(**exam_filter).values_list('id', flat=True))
+
+        result = []
+        for proctor in proctors_qs:
+            proctor_exam_ids = list(
+                ExamProctor.objects.filter(
+                    proctor=proctor, exam_record_id__in=exam_ids
+                ).values_list('exam_record_id', flat=True)
+            )
+            open_flags = FlaggedEvent.objects.filter(
+                log__session__exam_record_id__in=proctor_exam_ids,
+                status=FlaggedEvent.Status.PENDING,
+            ).count()
+            avatar_url = None
+            if proctor.avatar:
+                try:
+                    avatar_url = request.build_absolute_uri(proctor.avatar.url)
+                except Exception:
+                    pass
+            from django.utils import timezone
+            completed_exams = ExamRecord.objects.filter(
+                id__in=proctor_exam_ids,
+                scheduled_date__lt=timezone.now().date(),
+            ).count()
+            result.append({
+                'id': str(proctor.id),
+                'name': proctor.name,
+                'email': proctor.email,
+                'avatar_url': avatar_url,
+                'department': proctor.department.name if proctor.department else None,
+                'faculty': (
+                    proctor.department.faculty.name
+                    if proctor.department and proctor.department.faculty
+                    else None
+                ),
+                'is_active': proctor.is_active,
+                'assigned_exams': len(proctor_exam_ids),
+                'completed_exams': completed_exams,
+                'open_flags': open_flags,
+            })
+
+        return Response(result)
+
+
 class UserViewSet(viewsets.ModelViewSet):
     serializer_class = UserSerializer
     permission_classes = (permissions.IsAuthenticated, IsInstitutionAdmin, IsSameInstitution)

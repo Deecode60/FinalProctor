@@ -19,6 +19,14 @@ class InstitutionDetailSerializer(InstitutionSerializer):
         )
         read_only_fields = ('id', 'created_at', 'api_key')
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        request = self.context.get('request')
+        # Institution admins cannot change the name or email domain — only FinalProctor superusers can.
+        if request and not request.user.is_superuser:
+            self.fields['name'].read_only = True
+            self.fields['email_domain'].read_only = True
+
 
 class UserSerializer(serializers.ModelSerializer):
     institution_name = serializers.CharField(source='institution.name', read_only=True)
@@ -29,10 +37,10 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = (
             'id', 'name', 'email', 'role',
-            'institution_name', 'department_name',
+            'institution', 'institution_name', 'department_name',
             'is_active', 'avatar', 'avatar_url',
         )
-        read_only_fields = ('id', 'email', 'role', 'is_active', 'avatar_url')
+        read_only_fields = ('id', 'email', 'role', 'institution', 'is_active', 'avatar_url')
         extra_kwargs = {'avatar': {'write_only': False, 'required': False, 'allow_null': True}}
 
     def get_avatar_url(self, obj):

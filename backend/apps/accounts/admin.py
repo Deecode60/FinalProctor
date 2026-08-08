@@ -1,5 +1,6 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
+from django.utils.html import format_html
 from unfold.admin import ModelAdmin, StackedInline, TabularInline
 
 from .models import EmailOTP, Institution, User
@@ -63,11 +64,11 @@ class InstitutionAdmin(ModelAdmin):
 
 @admin.register(User)
 class UserAdmin(ModelAdmin, BaseUserAdmin):
-    list_display = ('email', 'name', 'role', 'institution', 'email_verified', 'is_active')
+    list_display = ('email', 'name', 'role', 'institution', 'email_verified', 'is_active', 'avatar_thumb')
     list_filter = ('role', 'is_active', 'institution')
     search_fields = ('email', 'name')
     ordering = ('email',)
-    readonly_fields = ('last_login', 'created_at')
+    readonly_fields = ('last_login', 'created_at', 'pending_email', 'avatar_thumb')
     list_filter_submit = True
 
     autocomplete_fields = []
@@ -76,7 +77,7 @@ class UserAdmin(ModelAdmin, BaseUserAdmin):
 
     fieldsets = (
         (None, {'fields': ('email', 'password')}),
-        ('Personal', {'fields': ('name',)}),
+        ('Personal', {'fields': ('name', 'avatar_thumb', 'avatar', 'pending_email')}),
         ('Role & Institution', {'fields': ('role', 'institution', 'department')}),
         ('Permissions', {'fields': ('is_active', 'email_verified', 'is_staff', 'is_superuser', 'groups', 'user_permissions')}),
         ('Dates', {'fields': ('last_login', 'created_at')}),
@@ -87,6 +88,15 @@ class UserAdmin(ModelAdmin, BaseUserAdmin):
             'fields': ('email', 'name', 'role', 'institution', 'password1', 'password2'),
         }),
     )
+
+    @admin.display(description='Avatar')
+    def avatar_thumb(self, obj):
+        if obj.avatar:
+            return format_html(
+                '<img src="{}" style="width:40px;height:40px;border-radius:50%;object-fit:cover;" />',
+                obj.avatar.url,
+            )
+        return '—'
 
 
 # ── EmailOTP ──────────────────────────────────────────────────────────────────

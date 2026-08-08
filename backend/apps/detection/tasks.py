@@ -8,11 +8,14 @@ channel layer so the MonitoringConsumer can forward them to the browser.
 import base64
 import logging
 import warnings
+from collections import defaultdict
 
 import numpy as np
 
-# Suppress mediapipe's internal deprecation noise — harmless, not from our code.
-warnings.filterwarnings('ignore', category=UserWarning, module='google.protobuf')
+# Suppress mediapipe/protobuf deprecation noise — harmless, not from our code.
+warnings.filterwarnings('ignore', category=UserWarning, message='.*GetPrototype.*')
+warnings.filterwarnings('ignore', category=UserWarning, message='.*SymbolDatabase.*')
+warnings.filterwarnings('ignore', category=DeprecationWarning, message='.*GetPrototype.*')
 from asgiref.sync import async_to_sync
 from celery import shared_task
 from channels.layers import get_channel_layer
@@ -59,8 +62,8 @@ def _get_holistic():
         import mediapipe as mp
         _MP_HOLISTIC = mp.solutions.holistic.Holistic(
             static_image_mode=True,
-            min_detection_confidence=0.5,
-            min_tracking_confidence=0.5,
+            min_detection_confidence=0.3,
+            min_tracking_confidence=0.3,
         )
         logger.info('MediaPipe Holistic loaded')
     return _MP_HOLISTIC
@@ -78,6 +81,22 @@ def _decode_frame(frame_b64: str) -> np.ndarray | None:
     except Exception as exc:
         logger.warning('Frame decode failed: %s', exc)
         return None
+
+
+def _enhance_frame(frame) -> np.ndarray:
+    """
+    Apply CLAHE (Contrast Limited Adaptive Histogram Equalization) to the
+    luminance channel so that dark/low-light webcam frames have enough contrast
+    for MediaPipe face detection and YOLO object detection to work reliably.
+    The original frame colours are preserved — only brightness is equalized.
+    """
+    import cv2
+    lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
+    l_ch, a_ch, b_ch = cv2.split(lab)
+    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+    l_ch = clahe.apply(l_ch)
+    enhanced = cv2.merge([l_ch, a_ch, b_ch])
+    return cv2.cvtColor(enhanced, cv2.COLOR_LAB2BGR)
 
 
 def _overlap_fraction(a, b) -> float:
@@ -110,25 +129,27 @@ def _filter_phone_boxes(phone_boxes, face_bbox, hand_bboxes, frame_h: int, frame
     min_area = 0.008 * frame_area
     kept = []
     for box in phone_boxes:
-        conf = box[1]
         x1, y1, x2, y2 = box[2], box[3], box[4], box[5]
         area = (x2 - x1) * (y2 - y1)
 
+        # Reject noise detections that are too small to be a real phone.
         if area < min_area:
             continue
 
+        # Reject only if the phone box is MOSTLY inside the face itself (not the
+        # expanded region).  A phone held at chin/chest level must not be filtered
+        # even if it is close to the face bbox edge.  Threshold 0.75 = box must be
+        # 75% inside the raw face bbox, meaning it would have to appear literally
+        # on top of the face — which would be a misclassification, not a phone.
         if face_bbox is not None:
-            expanded_face = _expand_bbox(face_bbox, 0.25, frame_h, frame_w)
-            if _overlap_fraction((x1, y1, x2, y2), expanded_face) > 0.4:
+            if _overlap_fraction((x1, y1, x2, y2), face_bbox) > 0.75:
                 continue
 
-        near_hand = False
-        for hbox in (hand_bboxes or []):
-            if _overlap_fraction((x1, y1, x2, y2), hbox) > 0.3:
-                near_hand = True
-                break
-        if near_hand:
-            continue
+        # NOTE: the near-hand check has been intentionally removed.  When a person
+        # holds a phone, the phone box overlaps the hand bbox by definition — removing
+        # detections that are near a hand was filtering out the exact scenario we want
+        # to catch.  YOLO class 67 (cell phone) is specific enough that hand proximity
+        # is a positive signal, not a reason for doubt.
 
         kept.append(box)
     return kept
@@ -166,7 +187,10 @@ def _extract_mediapipe_features(frame):
         right_ear = results.face_landmarks.landmark[454]
         ear_dist = abs(left_ear.x - right_ear.x)
         nose_offset = abs(nose.x - 0.5)
-        if ear_dist > 0 and nose_offset / ear_dist > 0.45:
+        # Threshold 0.55: was 0.45, which fired when the face was merely tilted
+        # slightly due to camera angle below face level. 0.55 requires a genuine
+        # left/right head rotation (student looking away from screen).
+        if ear_dist > 0 and nose_offset / ear_dist > 0.55:
             head_turn = True
 
     gaze_off = False
@@ -175,7 +199,10 @@ def _extract_mediapipe_features(frame):
         right_eye = results.face_landmarks.landmark[263]
         eye_center_x = (left_eye.x + right_eye.x) / 2
         eye_center_y = (left_eye.y + right_eye.y) / 2
-        if eye_center_x < 0.25 or eye_center_x > 0.75 or eye_center_y < 0.2 or eye_center_y > 0.75:
+        # x bounds: 0.20–0.80  (was 0.25–0.75, too tight for faces near frame edges)
+        # y lower bound: 0.85  (was 0.75 — cameras on desks often show faces low
+        #                        in the frame; 0.75 fired even for normal posture)
+        if eye_center_x < 0.20 or eye_center_x > 0.80 or eye_center_y < 0.15 or eye_center_y > 0.85:
             gaze_off = True
 
     return {
@@ -219,6 +246,61 @@ def _push_flag_to_proctors(institution_id: str, session_id: str, flag_type: str,
     })
 
 
+# Minimum seconds between consecutive flags of the same type for the same session.
+_FLAG_COOLDOWN = {
+    'face_not_visible': 30,
+    'head_turn':        20,
+    'gaze_off_screen':  15,
+    'phone_detected':   30,
+    'audio_detected':   15,
+}
+
+# Consecutive-frame debounce counters.  Key: (session_id, flag_type) -> int.
+# Persists for the lifetime of this Celery worker process.  Frames arrive at
+# 1 fps, so a threshold of 3 means the condition must hold for 3 full seconds
+# before a flag is raised — eliminating single-frame detection glitches.
+_BAD_FRAME_COUNTS: dict = defaultdict(int)
+
+# How many consecutive bad frames are needed before a flag is allowed.
+_FRAME_THRESHOLD = {
+    'face_not_visible': 3,
+    'head_turn':        3,
+    'gaze_off_screen':  4,
+}
+
+
+def _tick_bad_frame(session_id: str, flag_type: str, is_bad: bool) -> bool:
+    """
+    Increment the bad-frame counter when is_bad=True, reset when is_bad=False.
+    Returns True when the counter reaches the threshold, then resets so that the
+    next cooldown window can independently re-fire if the condition persists.
+    """
+    key = (session_id, flag_type)
+    threshold = _FRAME_THRESHOLD.get(flag_type, 3)
+    if is_bad:
+        _BAD_FRAME_COUNTS[key] += 1
+        if _BAD_FRAME_COUNTS[key] >= threshold:
+            _BAD_FRAME_COUNTS[key] = 0  # reset so the next window can re-fire
+            return True
+        return False
+    else:
+        _BAD_FRAME_COUNTS[key] = 0
+        return False
+
+
+def _is_in_cooldown(session_id: str, event_type: str) -> bool:
+    """Return True if the same flag type was already raised within the cooldown window."""
+    from apps.sessions.models import EventLog
+    from datetime import timedelta
+    seconds = _FLAG_COOLDOWN.get(event_type, 15)
+    cutoff = timezone.now() - timedelta(seconds=seconds)
+    return EventLog.objects.filter(
+        session_id=session_id,
+        event_type=event_type,
+        timestamp__gte=cutoff,
+    ).exists()
+
+
 def _create_flag(session, event_type: str, confidence: float, metadata: dict):
     from apps.sessions.models import EventLog, FlaggedEvent, ProctoringSession
 
@@ -235,6 +317,64 @@ def _create_flag(session, event_type: str, confidence: float, metadata: dict):
         )
 
     return flag
+
+
+def _save_frame_snapshot(flag, frame) -> None:
+    """
+    Encode the OpenCV frame as JPEG and save it as evidence for the flag.
+    Called for every video-based flag so the proctor can see exactly what the
+    camera saw at the moment of detection.
+    """
+    import uuid
+    import cv2
+    from pathlib import Path
+    from django.conf import settings
+
+    session_id = str(flag.log.session_id)
+    snap_dir = Path(settings.MEDIA_ROOT) / 'flag_snapshots' / session_id
+    snap_dir.mkdir(parents=True, exist_ok=True)
+
+    filename = f'{uuid.uuid4().hex}.jpg'
+    snap_path = snap_dir / filename
+
+    ok, buf = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 82])
+    if not ok:
+        return
+
+    snap_path.write_bytes(buf.tobytes())
+
+    rel_path = f'flag_snapshots/{session_id}/{filename}'
+    flag.video_snippet_path = rel_path
+    flag.save(update_fields=['video_snippet_path'])
+
+
+def _save_audio_evidence(flag, pcm_bytes: bytes, sample_rate: int = 16000):
+    """
+    Write raw 16-bit mono PCM to a WAV file and attach it to the flag.
+    This is the only evidence for audio_detected flags — the webcam image
+    at the moment of detection proves nothing about sound.
+    """
+    import uuid
+    import wave
+    from pathlib import Path
+    from django.conf import settings
+
+    session_id = str(flag.log.session_id)
+    audio_dir = Path(settings.MEDIA_ROOT) / 'audio' / session_id
+    audio_dir.mkdir(parents=True, exist_ok=True)
+
+    filename = f'{uuid.uuid4().hex}.wav'
+    wav_path = audio_dir / filename
+
+    with wave.open(str(wav_path), 'wb') as wf:
+        wf.setnchannels(1)       # mono
+        wf.setsampwidth(2)       # 16-bit
+        wf.setframerate(sample_rate)
+        wf.writeframes(pcm_bytes)
+
+    rel_path = f'audio/{session_id}/{filename}'
+    flag.video_snippet_path = rel_path
+    flag.save(update_fields=['video_snippet_path'])
 
 
 # ── Celery tasks ──────────────────────────────────────────────────────────────
@@ -261,28 +401,50 @@ def process_video_frame(self, session_id: str, frame_b64: str):
     if frame is None:
         return
 
+    # MediaPipe runs on the ORIGINAL frame — it was trained on natural images and
+    # CLAHE contrast enhancement confuses its face landmark model.
+    # YOLO gets the CLAHE-enhanced version so phone detection works in dark rooms.
+    enhanced_frame = _enhance_frame(frame)
+
     fh, fw = frame.shape[:2]
     flags_raised = []
 
-    # ── MediaPipe features ────────────────────────────────────────────────────
+    # ── MediaPipe features (original frame) ──────────────────────────────────
     try:
         mp_feat = _extract_mediapipe_features(frame)
     except Exception as exc:
         logger.error('MediaPipe error session=%s: %s', session_id, exc)
         return
 
-    if not mp_feat['face_visible']:
+    # face_not_visible: require 3 consecutive frames with no face before raising a flag.
+    # A single missed detection (motion blur, brief look-down) should never fire.
+    face_missing = not mp_feat['face_visible']
+    if _tick_bad_frame(session_id, 'face_not_visible', face_missing):
         flags_raised.append(('face_not_visible', 0.95, {'reason': 'no_face_detected'}))
 
-    if mp_feat['head_turn']:
-        flags_raised.append(('head_turn', 0.80, {'gaze_off': mp_feat['gaze_off']}))
-    elif mp_feat['gaze_off']:
-        flags_raised.append(('gaze_off_screen', 0.75, {}))
+    if face_missing:
+        # No face found — gaze/head landmarks are meaningless, reset those counters.
+        _tick_bad_frame(session_id, 'head_turn', False)
+        _tick_bad_frame(session_id, 'gaze_off_screen', False)
+    else:
+        # head_turn / gaze: mutually exclusive — head_turn wins when both are true.
+        # Both require 3–4 consecutive bad frames so brief movements don't trigger flags.
+        if mp_feat['head_turn']:
+            if _tick_bad_frame(session_id, 'head_turn', True):
+                flags_raised.append(('head_turn', 0.80, {'gaze_off': mp_feat['gaze_off']}))
+            _tick_bad_frame(session_id, 'gaze_off_screen', False)  # reset gaze counter
+        else:
+            _tick_bad_frame(session_id, 'head_turn', False)  # reset head_turn counter
+            if mp_feat['gaze_off']:
+                if _tick_bad_frame(session_id, 'gaze_off_screen', True):
+                    flags_raised.append(('gaze_off_screen', 0.75, {}))
+            else:
+                _tick_bad_frame(session_id, 'gaze_off_screen', False)
 
-    # ── YOLO phone detection ─────────────────────────────────────────────────
+    # ── YOLO phone detection (CLAHE-enhanced frame) ──────────────────────────
     try:
         yolo = _get_yolo()
-        results = yolo(frame, conf=0.50, classes=[67], verbose=False)
+        results = yolo(enhanced_frame, conf=0.30, classes=[67], verbose=False)
         raw_phone_boxes = []
         for r in results:
             for box in r.boxes:
@@ -305,10 +467,19 @@ def process_video_frame(self, session_id: str, frame_b64: str):
     # ── Persist and broadcast ────────────────────────────────────────────────
     for event_type, confidence, metadata in flags_raised:
         try:
+            if _is_in_cooldown(session_id, event_type):
+                continue
             flag = _create_flag(session, event_type, confidence, metadata)
         except Exception as exc:
             logger.error('Flag persist error session=%s type=%s: %s', session_id, event_type, exc)
             continue
+        # Save the original (unenhanced) frame as JPEG evidence. This is a fallback
+        # — the browser will send a 10s webm clip shortly after, which will overwrite
+        # this snapshot with better evidence (see save_flag_snippet task).
+        try:
+            _save_frame_snapshot(flag, frame)
+        except Exception as exc:
+            logger.error('Frame snapshot save error session=%s type=%s: %s', session_id, event_type, exc)
         try:
             _push_flag_to_channel(session_id, event_type, confidence)
             _push_flag_to_proctors(
@@ -378,6 +549,8 @@ def process_audio_chunk(self, session_id: str, audio_b64: str):
 
     if speech_ratio >= TRIGGER_THRESHOLD:
         confidence = min(0.5 + speech_ratio * 0.5, 0.99)
+        if _is_in_cooldown(session_id, 'audio_detected'):
+            return
         try:
             flag = _create_flag(
                 session,
@@ -388,6 +561,14 @@ def process_audio_chunk(self, session_id: str, audio_b64: str):
         except Exception as exc:
             logger.error('Audio flag persist error session=%s: %s', session_id, exc)
             return
+
+        # Save the raw PCM chunk as a WAV file and attach it to the flag as evidence.
+        # Audio is the only proof of voice activity — the image at that moment is useless.
+        try:
+            _save_audio_evidence(flag, pcm, sample_rate)
+        except Exception as exc:
+            logger.error('Audio evidence save error session=%s: %s', session_id, exc)
+
         try:
             _push_flag_to_channel(session_id, 'audio_detected', confidence)
             _push_flag_to_proctors(

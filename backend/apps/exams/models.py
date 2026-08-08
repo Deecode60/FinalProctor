@@ -41,7 +41,9 @@ class ExamRecord(models.Model):
     exam_name = models.CharField(max_length=255)
     scheduled_date = models.DateField()
     scheduled_time = models.TimeField()
+    duration_minutes = models.PositiveIntegerField(default=120)
     exam_code = models.CharField(max_length=20, unique=True, db_index=True)
+    lms_exam_id = models.CharField(max_length=512, blank=True, null=True, db_index=True)
     created_by = models.ForeignKey(
         'accounts.User',
         on_delete=models.SET_NULL,
