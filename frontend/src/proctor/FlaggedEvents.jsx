@@ -5,6 +5,7 @@ import api from '../api/axios'
 const IcFlag    = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
 const IcCheck   = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
 const IcChevron = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+const IcRefresh = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
 
 /* ── Helpers ────────────────────────────────────────────────────────────── */
 function fmtDt(iso) {
@@ -19,6 +20,26 @@ const TABS = [
 ]
 
 const SEV_ORDER = { high: 0, medium: 1, low: 2 }
+
+const FLAG_LABELS = {
+  face_not_visible:  'Face Not Visible',
+  head_turn:         'Head Turn Detected',
+  gaze_off_screen:   'Gaze Off Screen',
+  phone_detected:    'Phone Detected',
+  audio_detected:    'Audio / Voice Detected',
+  tab_hidden:        'Tab Hidden',
+  focus_lost:        'Window Focus Lost',
+  fullscreen_exit:   'Fullscreen Exited',
+  copy_attempt:      'Copy Attempt',
+  paste_attempt:     'Paste Attempt',
+  right_click:       'Right Click',
+  devtools_open:     'Dev Tools Opened',
+  keyboard_shortcut: 'Keyboard Shortcut',
+}
+
+function flagLabel(type) {
+  return FLAG_LABELS[type] ?? type
+}
 
 /* ── Review modal ───────────────────────────────────────────────────────── */
 function ReviewModal({ flag, onClose, onDone }) {
@@ -67,7 +88,7 @@ function ReviewModal({ flag, onClose, onDone }) {
         {f && <>
         <div className="modal-flag-sum">
           <span className={`sev-dot sev-${sev}`} style={{ width: 10, height: 10 }} />
-          <span className="mfs-type">{f.event_type}</span>
+          <span className="mfs-type">{flagLabel(f.event_type)}</span>
           <span className="mfs-conf">
             {f.confidence_score != null ? `${(f.confidence_score * 100).toFixed(0)}%` : ''}
           </span>
@@ -76,6 +97,36 @@ function ReviewModal({ flag, onClose, onDone }) {
           <span>Student: <strong>{f.student_name ?? f.student_id}</strong></span>
           <span>{fmtDt(f.timestamp ?? f.flagged_at)}</span>
         </div>
+
+        {/* Evidence — audio clip / video clip / snapshot */}
+        {f.evidence_url && (
+          <div className="ev-wrap">
+            <div className="ev-label">
+              {f.evidence_url.endsWith('.wav') || f.evidence_url.includes('/audio/')
+                ? 'Audio evidence'
+                : f.evidence_url.endsWith('.webm') || f.evidence_url.includes('/snippets/')
+                ? 'Video clip'
+                : 'Evidence snapshot'}
+            </div>
+            {f.evidence_url.endsWith('.wav') || f.evidence_url.includes('/audio/')
+              ? (
+                <audio src={f.evidence_url} controls className="ev-audio" preload="metadata" />
+              )
+              : f.evidence_url.endsWith('.webm') || f.evidence_url.includes('/snippets/')
+              ? (
+                <video src={f.evidence_url} className="ev-img" controls muted preload="metadata" />
+              )
+              : (
+                <img
+                  src={f.evidence_url}
+                  alt="flag evidence"
+                  className="ev-img"
+                  onError={e => { e.currentTarget.style.display = 'none' }}
+                />
+              )
+            }
+          </div>
+        )}
 
         {/* Verdict choice */}
         <div className="verdict-opts">
@@ -131,7 +182,7 @@ function FlagCard({ flag, onReview }) {
         <span className={`sev-bar sev-${sev}`} />
         <div className="fc-main">
           <div className="fc-top">
-            <span className="fc-type">{flag.event_type}</span>
+            <span className="fc-type">{flagLabel(flag.event_type)}</span>
             <span className="fc-time">{fmtDt(flag.timestamp ?? flag.flagged_at)}</span>
           </div>
           <div className="fc-sub">
@@ -169,6 +220,37 @@ function FlagCard({ flag, onReview }) {
               <div className="fd-val">{flag.status}</div>
             </div>
           </div>
+
+          {/* Evidence thumbnail in expanded card */}
+          {flag.evidence_url && (
+            <div className="ev-wrap ev-thumb">
+              <div className="ev-label">
+                {flag.evidence_url.endsWith('.wav') || flag.evidence_url.includes('/audio/')
+                  ? 'Audio evidence'
+                  : flag.evidence_url.endsWith('.webm') || flag.evidence_url.includes('/snippets/')
+                  ? 'Video clip'
+                  : 'Evidence snapshot'}
+              </div>
+              {flag.evidence_url.endsWith('.wav') || flag.evidence_url.includes('/audio/')
+                ? (
+                  <audio src={flag.evidence_url} controls className="ev-audio" preload="metadata" />
+                )
+                : flag.evidence_url.endsWith('.webm') || flag.evidence_url.includes('/snippets/')
+                ? (
+                  <video src={flag.evidence_url} className="ev-img" controls muted preload="metadata" />
+                )
+                : (
+                  <img
+                    src={flag.evidence_url}
+                    alt="flag evidence"
+                    className="ev-img"
+                    onError={e => { e.currentTarget.parentElement.style.display = 'none' }}
+                  />
+                )
+              }
+            </div>
+          )}
+
           {flag.status === 'pending' && (
             <button
               className="btn-review"
@@ -266,11 +348,22 @@ export default function FlaggedEvents() {
             </button>
           ))}
         </div>
-        {lastRefresh && !loading && (
-          <span className="fev-refresh-ts" style={{ marginTop: 0 }}>
-            Updated {lastRefresh.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-          </span>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {lastRefresh && !loading && (
+            <span className="fev-refresh-ts" style={{ marginTop: 0 }}>
+              Updated {lastRefresh.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+            </span>
+          )}
+          <button
+            className="btn-refresh"
+            onClick={() => { setLoading(true); load() }}
+            title="Refresh now"
+            disabled={loading}
+          >
+            <span className={loading ? 'spin-icon' : ''}><IcRefresh /></span>
+            Refresh
+          </button>
+        </div>
       </div>
 
       {/* Content */}

@@ -24,6 +24,21 @@ export default function MonitoringPage() {
   const sessionRef                  = useRef(null);
   const videoRef                    = useRef(null);
 
+  // When the student closes the monitoring tab, tell the backend to end the session.
+  useEffect(() => {
+    if (!sessionId || !token) return;
+    const handleUnload = () => {
+      try {
+        navigator.sendBeacon(
+          '/api/sessions/end-by-token/',
+          new Blob([JSON.stringify({ token })], { type: 'application/json' }),
+        );
+      } catch (_) {}
+    };
+    window.addEventListener('beforeunload', handleUnload);
+    return () => window.removeEventListener('beforeunload', handleUnload);
+  }, [sessionId, token]);
+
   useEffect(() => {
     if (!sessionId || !token) {
       setUiState('error');

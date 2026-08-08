@@ -18,19 +18,30 @@ function initials(name = '') {
  * ProctorLayout owns the open/close state and anchor position.
  */
 export default function UserPopover({ open, onClose, style, me, onMeUpdate, onLogout }) {
-  const [sheet, setSheet] = useState(null)
+  const [sheet,    setSheet]    = useState(null)
+  const [lightbox, setLightbox] = useState(false)
 
   function openSheet(type) { onClose(); setSheet(type) }
 
   return (
     <>
+      {lightbox && me?.avatar_url && (
+        <div className="av-lightbox" onClick={() => setLightbox(false)}>
+          <img src={me.avatar_url} alt={me?.name ?? ''} />
+        </div>
+      )}
+
       <div
         className={`usr-pop${open ? ' show' : ''}`}
         style={style}
         onClick={e => e.stopPropagation()}
       >
         <div className="up-head">
-          <div className="up-av">
+          <div
+            className="up-av"
+            onClick={() => me?.avatar_url && setLightbox(true)}
+            style={{ cursor: me?.avatar_url ? 'zoom-in' : 'default' }}
+          >
             {me?.avatar_url ? <img src={me.avatar_url} alt="" /> : initials(me?.name ?? '')}
           </div>
           <div className="up-info">
@@ -74,6 +85,7 @@ function EditProfileSheet({ open, onClose, me, onSaved }) {
   const [saving, setSaving]   = useState(false)
   const [ok, setOk]           = useState(false)
   const [err, setErr]         = useState('')
+  const [lightbox, setLightbox] = useState(false)
   const inputRef = useRef(null)
 
   /* Email change sub-flow state */
@@ -111,15 +123,26 @@ function EditProfileSheet({ open, onClose, me, onSaved }) {
       const form = new FormData()
       form.append('name', name.trim())
       if (file) form.append('avatar', file)
+      // Delete Content-Type so the browser sets it with the correct multipart boundary.
+      // Without this, the axios instance default 'application/json' would be sent instead.
       const res = await api.patch('/accounts/me/', form, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+        transformRequest: [(data, headers) => {
+          if (headers) { delete headers['Content-Type']; delete headers['content-type'] }
+          return data
+        }],
       })
       onSaved?.(res.data)
       setOk(true)
       setTimeout(onClose, 1200)
     } catch (e) {
-      const err = e.response?.data?.error ?? {}
-      setErr(err.fields?.name ?? err.message ?? 'Something went wrong.')
+      const data = e.response?.data ?? {}
+      const msg = data.detail
+        ?? data.name?.[0]
+        ?? data.avatar?.[0]
+        ?? data.non_field_errors?.[0]
+        ?? Object.values(data).flat().find(v => typeof v === 'string')
+        ?? `Save failed (${e.response?.status ?? 'network error'}). Please try again.`
+      setErr(typeof msg === 'string' ? msg : 'Something went wrong.')
     } finally {
       setSaving(false)
     }
@@ -169,14 +192,22 @@ function EditProfileSheet({ open, onClose, me, onSaved }) {
           <button className="sheet-x" onClick={onClose}>&#x2715;</button>
         </div>
         <div className="sheet-body">
-          <div className="av-upload">
-            <div className="av-wrap" onClick={() => inputRef.current?.click()}>
-              <div className="av-circle">
-                {preview ? <img src={preview} alt="" /> : initials(me?.name ?? '')}
-              </div>
-              <div className="av-overlay"><IcCam /></div>
+          {lightbox && preview && (
+            <div className="av-lightbox" onClick={() => setLightbox(false)}>
+              <img src={preview} alt="" />
             </div>
-            <span className="av-hint">Click to change photo</span>
+          )}
+          <div className="av-upload">
+            <div
+              className="av-circle"
+              onClick={() => preview && setLightbox(true)}
+              style={{ cursor: preview ? 'zoom-in' : 'default', width: 72, height: 72, fontSize: 22, fontWeight: 700 }}
+            >
+              {preview ? <img src={preview} alt="" /> : initials(me?.name ?? '')}
+            </div>
+            <button type="button" className="btn-edit-pic" onClick={() => inputRef.current?.click()}>
+              <IcCam /> Edit picture
+            </button>
             <input ref={inputRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={pickFile} />
           </div>
 

@@ -32,7 +32,7 @@ api.interceptors.response.use(
 
     // Refresh call itself failing — session is dead, force logout
     if (original.url?.includes('token/refresh')) {
-      ;['tab_auth', 'proctor_page', 'eh_session', 'eh_semester'].forEach(k => sessionStorage.removeItem(k))
+      ;['tab_auth', 'admin_page', 'proctor_page', 'eh_session', 'eh_semester'].forEach(k => sessionStorage.removeItem(k))
       window.location.href = '/login'
       return Promise.reject(err)
     }
@@ -53,7 +53,7 @@ api.interceptors.response.use(
       return api(original)
     } catch (refreshErr) {
       drainQueue(refreshErr)
-      ;['tab_auth', 'proctor_page', 'eh_session', 'eh_semester'].forEach(k => sessionStorage.removeItem(k))
+      ;['tab_auth', 'admin_page', 'proctor_page', 'eh_session', 'eh_semester'].forEach(k => sessionStorage.removeItem(k))
       window.location.href = '/login'
       return Promise.reject(refreshErr)
     } finally {

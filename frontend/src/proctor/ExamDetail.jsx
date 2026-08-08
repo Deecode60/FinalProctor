@@ -25,8 +25,30 @@ const IcCheck = () => (
     <polyline points="20 6 9 17 4 12"/>
   </svg>
 )
+const IcChevron = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="6 9 12 15 18 9"/>
+  </svg>
+)
 
 /* ── Helpers ────────────────────────────────────────────────────────────── */
+const FLAG_LABELS = {
+  face_not_visible:  'Face Not Visible',
+  head_turn:         'Head Turn Detected',
+  gaze_off_screen:   'Gaze Off Screen',
+  phone_detected:    'Phone Detected',
+  audio_detected:    'Audio / Voice Detected',
+  tab_hidden:        'Tab Hidden',
+  focus_lost:        'Window Focus Lost',
+  fullscreen_exit:   'Fullscreen Exited',
+  copy_attempt:      'Copy Attempt',
+  paste_attempt:     'Paste Attempt',
+  right_click:       'Right Click',
+  devtools_open:     'Dev Tools Opened',
+  keyboard_shortcut: 'Keyboard Shortcut',
+}
+const flagLabel = type => FLAG_LABELS[type] ?? type
+
 function fmtDt(iso) {
   if (!iso) return ''
   return new Date(iso).toLocaleString([], {
@@ -75,7 +97,7 @@ function FlagRow({ flag }) {
       <span className={`sev-dot sev-${sev}`} title={sev} />
       <div className="fe-body">
         <div className="fe-top">
-          <span className="fe-type">{flag.event_type}</span>
+          <span className="fe-type">{flagLabel(flag.event_type)}</span>
           <span className="fe-conf">{flag.confidence_score != null
             ? `${(flag.confidence_score * 100).toFixed(0)}% confidence`
             : ''}</span>
@@ -91,6 +113,28 @@ function FlagRow({ flag }) {
             <span className="chip chip-pending">Pending</span>
           )}
         </div>
+        {flag.evidence_url && (
+          <div className="ev-wrap ev-thumb" style={{ marginTop: 6 }}>
+            <div className="ev-label">
+              {flag.evidence_url.endsWith('.wav') || flag.evidence_url.includes('/audio/')
+                ? 'Audio evidence'
+                : flag.evidence_url.endsWith('.webm') || flag.evidence_url.includes('/snippets/')
+                ? 'Video clip'
+                : 'Evidence snapshot'}
+            </div>
+            {flag.evidence_url.endsWith('.wav') || flag.evidence_url.includes('/audio/')
+              ? <audio src={flag.evidence_url} controls className="ev-audio" preload="metadata" />
+              : flag.evidence_url.endsWith('.webm') || flag.evidence_url.includes('/snippets/')
+              ? <video src={flag.evidence_url} className="ev-img" controls muted preload="metadata" />
+              : <img
+                  src={flag.evidence_url}
+                  alt="flag evidence"
+                  className="ev-img"
+                  onError={e => { e.currentTarget.parentElement.style.display = 'none' }}
+                />
+            }
+          </div>
+        )}
         {flag.comments && (
           <div className="fe-comment">{flag.comments}</div>
         )}
@@ -98,6 +142,70 @@ function FlagRow({ flag }) {
           <div className="fe-reviewer">Reviewed by {flag.reviewed_by_name}</div>
         )}
       </div>
+    </div>
+  )
+}
+
+/* ── Snapshot timeline ──────────────────────────────────────────────────── */
+function SnapshotTimeline({ sessionId }) {
+  const [snaps,   setSnaps]   = useState([])
+  const [loading, setLoading] = useState(true)
+  const [open,    setOpen]    = useState(false)
+  const [zoom,    setZoom]    = useState(null)
+
+  useEffect(() => {
+    if (!sessionId) return
+    setLoading(true)
+    api.get(`/sessions/${sessionId}/snapshots/`)
+      .then(res => setSnaps(res.data ?? []))
+      .catch(() => setSnaps([]))
+      .finally(() => setLoading(false))
+  }, [sessionId])
+
+  if (!loading && snaps.length === 0) return null
+
+  return (
+    <div className="snap-section">
+      <button className="snap-toggle" onClick={() => setOpen(o => !o)}>
+        <span>Identity Timeline</span>
+        <span className="snap-count">{loading ? '...' : snaps.length} snapshots</span>
+        <span className={`fc-chev${open ? ' up' : ''}`}><IcChevron /></span>
+      </button>
+
+      {open && (
+        <div className="snap-grid">
+          {loading
+            ? Array.from({ length: 6 }, (_, i) => (
+                <div key={i} className="snap-thumb skel-row">
+                  <span className="skel" style={{ width: '100%', height: 80, borderRadius: 6 }} />
+                </div>
+              ))
+            : snaps.map(s => (
+                <div key={s.id} className="snap-thumb" onClick={() => setZoom(s)}>
+                  <img
+                    src={s.image_url}
+                    alt={fmtDt(s.captured_at)}
+                    loading="lazy"
+                    onError={e => { e.currentTarget.parentElement.style.display = 'none' }}
+                  />
+                  <span className="snap-ts">{fmtDt(s.captured_at)}</span>
+                </div>
+              ))
+          }
+        </div>
+      )}
+
+      {zoom && (
+        <div className="modal-wrap open" onClick={() => setZoom(null)}>
+          <div className="modal snap-modal" onClick={e => e.stopPropagation()}>
+            <div className="modal-hd">
+              <span className="modal-title">Snapshot — {fmtDt(zoom.captured_at)}</span>
+              <button className="sheet-x" onClick={() => setZoom(null)}>&#x2715;</button>
+            </div>
+            <img src={zoom.image_url} alt="snapshot" style={{ width: '100%', maxHeight: 500, objectFit: 'contain' }} />
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -247,6 +355,11 @@ export default function ExamDetail({ exam, onBack, backLabel = 'Back' }) {
             </div>
           ) : (
             sessionFlags.map(f => <FlagRow key={f.id} flag={f} />)
+          )}
+
+          {/* Identity audit trail — only shown for a specific student */}
+          {activeSession && (
+            <SnapshotTimeline sessionId={activeSession.id} />
           )}
         </div>
       </div>

@@ -28,7 +28,9 @@ export default function ProctorDashboard() {
     if (loading) return
     if (error || !me) { navigate('/login', { replace: true }); return }
     const role = me.role
-    if (role !== 'proctor' && role !== 'institution_admin') {
+    if (role === 'institution_admin') {
+      navigate('/dashboard/admin', { replace: true })
+    } else if (role !== 'proctor') {
       navigate('/login', { replace: true })
     }
   }, [me, loading, error, navigate])
