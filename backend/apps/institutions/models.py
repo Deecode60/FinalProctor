@@ -6,16 +6,34 @@ from django.db import models
 SEMESTER_CHOICES = [
     ('first', 'First Semester'),
     ('second', 'Second Semester'),
+    ('both', 'Both Semesters'),
 ]
 
 
 class AcademicSession(models.Model):
-    name = models.CharField(max_length=20, unique=True)  # e.g. "2024/2025"
+    institution = models.ForeignKey(
+        'accounts.Institution',
+        on_delete=models.CASCADE,
+        related_name='academic_sessions',
+        null=True,
+        blank=True,
+    )
+    name = models.CharField(max_length=20)  # e.g. "2024/2025"
+    is_current = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         db_table = 'academic_sessions'
         ordering = ['-name']
+        unique_together = ('institution', 'name')
+
+    def save(self, *args, **kwargs):
+        if self.is_current and self.institution_id:
+            # Enforce single current session per institution
+            AcademicSession.objects.filter(
+                institution_id=self.institution_id, is_current=True
+            ).exclude(pk=self.pk).update(is_current=False)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.name
@@ -67,7 +85,7 @@ class Course(models.Model):
     )
     course_code = models.CharField(max_length=20)
     course_name = models.CharField(max_length=255)
-    semester = models.CharField(max_length=10, choices=SEMESTER_CHOICES)
+    semester = models.CharField(max_length=10, choices=SEMESTER_CHOICES, default='first')
     moodle_course_id = models.CharField(max_length=255, blank=True, null=True)
 
     class Meta:
