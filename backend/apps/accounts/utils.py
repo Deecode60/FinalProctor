@@ -32,7 +32,7 @@ def _send_otp_mail(recipient_email: str, user_name: str, code: str):
         ),
         from_email=_FROM,
         recipient_list=[recipient_email],
-        fail_silently=True,
+        fail_silently=False,
     )
 
 
@@ -49,7 +49,7 @@ def _send_reset_mail(recipient_email: str, user_name: str, reset_url: str):
         ),
         from_email=_FROM,
         recipient_list=[recipient_email],
-        fail_silently=True,
+        fail_silently=False,
     )
 
 
@@ -66,21 +66,12 @@ def _send_email_change_mail(recipient_email: str, user_name: str, code: str):
         ),
         from_email=_FROM,
         recipient_list=[recipient_email],
-        fail_silently=True,
+        fail_silently=False,
     )
 
 
 def _dispatch(fn, *args):
-    if settings.DEBUG:
-        threading.Thread(target=fn, args=args, daemon=True).start()
-    else:
-        from .tasks import send_email_change_otp_email, send_otp_email, send_password_reset_email
-        if fn is _send_otp_mail:
-            send_otp_email.delay(*args)
-        elif fn is _send_email_change_mail:
-            send_email_change_otp_email.delay(*args)
-        else:
-            send_password_reset_email.delay(*args)
+    threading.Thread(target=fn, args=args, daemon=True).start()
 
 
 def generate_and_send_otp(user) -> str:
