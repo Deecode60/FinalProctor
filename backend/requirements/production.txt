@@ -2,4 +2,4 @@
 
 sentry-sdk[django]==1.44.0
 whitenoise[brotli]==6.6.0
-django-anymail[resend]==10.3
+django-anymail[resend]
