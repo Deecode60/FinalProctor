@@ -32,11 +32,13 @@ class MonitoringConsumer(AsyncWebsocketConsumer):
         self.user = self.scope['user']
 
         if self.user.is_anonymous:
+            logger.warning('WS CONNECT REJECTED — anonymous user session=%s', self.session_id)
             await self.close(code=4001)
             return
 
         session = await self._get_session()
         if session is None:
+            logger.warning('WS CONNECT REJECTED — session not found or not ACTIVE session=%s', self.session_id)
             await self.close(code=4004)
             return
 
@@ -45,7 +47,7 @@ class MonitoringConsumer(AsyncWebsocketConsumer):
 
         await self.channel_layer.group_add(self.room_group, self.channel_name)
         await self.accept()
-        logger.info('MonitoringConsumer connected: session=%s', self.session_id)
+        logger.warning('WS CONNECTED OK session=%s user=%s', self.session_id, type(self.user).__name__)
 
     async def disconnect(self, close_code):
         if hasattr(self, 'room_group'):
@@ -65,6 +67,7 @@ class MonitoringConsumer(AsyncWebsocketConsumer):
             await self.send(text_data=json.dumps({'type': 'pong'}))
 
         elif msg_type == 'video_frame':
+            logger.warning('WS RX video_frame session=%s size=%d', self.session_id, len(payload.get('data', '')))
             process_video_frame.delay(
                 session_id=str(self.session_id),
                 frame_b64=payload.get('data', ''),
@@ -91,6 +94,7 @@ class MonitoringConsumer(AsyncWebsocketConsumer):
             )
 
         elif msg_type == 'browser_event':
+            logger.warning('WS RX browser_event=%s session=%s', payload.get('event', ''), self.session_id)
             from apps.sessions.tasks import log_browser_event
             log_browser_event.delay(
                 session_id=str(self.session_id),

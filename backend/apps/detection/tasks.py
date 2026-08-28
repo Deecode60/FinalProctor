@@ -390,15 +390,19 @@ def _save_audio_evidence(flag, pcm_bytes: bytes, sample_rate: int = 16000):
 def process_video_frame(self, session_id: str, frame_b64: str):
     from apps.sessions.models import ProctoringSession
 
+    logger.warning('DETECT task started session=%s', session_id)
+
     try:
         session = ProctoringSession.objects.select_related('institution').get(
             id=session_id, status=ProctoringSession.Status.ACTIVE
         )
     except ProctoringSession.DoesNotExist:
+        logger.warning('DETECT session not found or not ACTIVE session=%s', session_id)
         return
 
     frame = _decode_frame(frame_b64)
     if frame is None:
+        logger.warning('DETECT frame decode failed session=%s', session_id)
         return
 
     # MediaPipe runs on the ORIGINAL frame — it was trained on natural images and
@@ -412,6 +416,8 @@ def process_video_frame(self, session_id: str, frame_b64: str):
     # ── MediaPipe features (original frame) ──────────────────────────────────
     try:
         mp_feat = _extract_mediapipe_features(frame)
+        logger.warning('DETECT mp_feat session=%s face=%s head_turn=%s gaze_off=%s',
+                       session_id, mp_feat['face_visible'], mp_feat['head_turn'], mp_feat['gaze_off'])
     except Exception as exc:
         logger.error('MediaPipe error session=%s: %s', session_id, exc)
         return
