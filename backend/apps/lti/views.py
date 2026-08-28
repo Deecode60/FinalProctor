@@ -107,10 +107,15 @@ def _get_tool_conf():
 
     tool_conf = ToolConfDict(json_data)
 
-    private_key_path = getattr(settings, 'LTI_PRIVATE_KEY_PATH', '')
-    if private_key_path and json_data:
-        with open(private_key_path, 'r') as f:
-            private_key = f.read()
+    # Read private key — prefer inline env var (Railway has no persistent filesystem)
+    import os as _os
+    private_key = _os.environ.get('LTI_PRIVATE_KEY', '').strip()
+    if not private_key:
+        private_key_path = getattr(settings, 'LTI_PRIVATE_KEY_PATH', '')
+        if private_key_path:
+            with open(private_key_path, 'r') as f:
+                private_key = f.read()
+    if private_key and json_data:
         for iss in json_data:
             tool_conf.set_private_key(iss, private_key)
 

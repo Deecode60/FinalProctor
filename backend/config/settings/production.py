@@ -34,6 +34,7 @@ CORS_ALLOWED_ORIGINS = [
     if o.strip()
 ]
 CORS_ALLOW_CREDENTIALS = True
+FRONTEND_URL = os.environ.get('FRONTEND_URL', 'https://final-proctor.vercel.app')  # noqa: F405
 
 CSRF_TRUSTED_ORIGINS = [
     o.strip()
