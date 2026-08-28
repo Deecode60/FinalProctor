@@ -29,12 +29,13 @@ from .permissions import IsInstitutionAdmin, IsSameInstitution
 
 def _set_auth_cookies(response, access: str, refresh: str = None):
     secure = not settings.DEBUG
+    samesite = 'None' if secure else 'Lax'
     response.set_cookie(
         'access_token', access,
         max_age=60 * 15,
         httponly=True,
         secure=secure,
-        samesite='Lax',
+        samesite=samesite,
     )
     if refresh:
         response.set_cookie(
@@ -42,7 +43,7 @@ def _set_auth_cookies(response, access: str, refresh: str = None):
             max_age=60 * 60 * 8,
             httponly=True,
             secure=secure,
-            samesite='Lax',
+            samesite=samesite,
         )
 
 

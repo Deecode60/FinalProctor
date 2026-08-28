@@ -26,6 +26,13 @@ CORS_ALLOWED_ORIGINS = [
     for o in os.environ.get('CORS_ALLOWED_ORIGINS', '').split(',')  # noqa: F405
     if o.strip()
 ]
+CORS_ALLOW_CREDENTIALS = True
+
+CSRF_TRUSTED_ORIGINS = [
+    o.strip()
+    for o in os.environ.get('CORS_ALLOWED_ORIGINS', '').split(',')  # noqa: F405
+    if o.strip()
+]
 
 # ── S3 file storage (django-storages) ─────────────────────────────────────────
 if os.environ.get('USE_S3', 'False') == 'True':  # noqa: F405

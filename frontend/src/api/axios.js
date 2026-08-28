@@ -1,7 +1,7 @@
 import axios from 'axios'
 
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: import.meta.env.VITE_API_URL ? `${import.meta.env.VITE_API_URL}/api` : '/api',
   headers: { 'Content-Type': 'application/json' },
   withCredentials: true,
 })
@@ -48,7 +48,7 @@ api.interceptors.response.use(
     refreshing = true
 
     try {
-      await axios.post('/api/accounts/token/refresh/', {}, { withCredentials: true })
+      await api.post('/accounts/token/refresh/', {}, { withCredentials: true })
       drainQueue(null)
       return api(original)
     } catch (refreshErr) {
