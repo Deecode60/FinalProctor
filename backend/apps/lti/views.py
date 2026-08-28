@@ -135,6 +135,8 @@ class LtiOIDCLoginView(View):
     def _handle(self, request):
         if not _LTI_AVAILABLE:
             return HttpResponse('LTI not configured', status=503)
+        iss = request.POST.get('iss') or request.GET.get('iss', '')
+        logger.warning('LTI OIDC login — iss from Moodle: %r', iss)
         try:
             tool_conf = _get_tool_conf()
             cookie_service = _CrossSiteCookieService(DjangoRequest(request))
