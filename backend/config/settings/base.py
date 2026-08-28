@@ -29,6 +29,7 @@ THIRD_PARTY_APPS = [
     'channels',
     'django_celery_beat',
     'django_celery_results',
+    'anymail',
 ]
 
 LOCAL_APPS = [

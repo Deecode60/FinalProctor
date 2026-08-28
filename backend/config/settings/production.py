@@ -1,6 +1,13 @@
 import dj_database_url
 from .base import *  # noqa: F401, F403
 
+# ── Email (Resend via anymail — replaces SMTP which Railway blocks) ────────────
+EMAIL_BACKEND = 'anymail.backends.resend.EmailBackend'
+ANYMAIL = {
+    'RESEND_API_KEY': os.environ.get('RESEND_API_KEY', ''),  # noqa: F405
+}
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'FinalProctor <onboarding@resend.dev>')
+
 DEBUG = False
 
 DATABASES = {
