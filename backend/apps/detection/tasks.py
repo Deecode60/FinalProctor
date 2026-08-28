@@ -316,59 +316,42 @@ def _create_flag(session, event_type: str, confidence: float, metadata: dict):
 
 def _save_frame_snapshot(flag, frame) -> None:
     """
-    Encode the OpenCV frame as JPEG and save it as evidence for the flag.
-    Called for every video-based flag so the proctor can see exactly what the
-    camera saw at the moment of detection.
+    Encode the OpenCV frame as JPEG and store it as base64 in EventLog.raw_metadata.
+    This avoids filesystem sharing issues between the Celery worker and web service
+    containers on Railway (separate ephemeral filesystems).
     """
-    import uuid
+    import base64
     import cv2
-    from pathlib import Path
-    from django.conf import settings
-
-    session_id = str(flag.log.session_id)
-    snap_dir = Path(settings.MEDIA_ROOT) / 'flag_snapshots' / session_id
-    snap_dir.mkdir(parents=True, exist_ok=True)
-
-    filename = f'{uuid.uuid4().hex}.jpg'
-    snap_path = snap_dir / filename
 
     ok, buf = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 82])
     if not ok:
         return
 
-    snap_path.write_bytes(buf.tobytes())
+    b64 = base64.b64encode(buf.tobytes()).decode('ascii')
 
-    rel_path = f'flag_snapshots/{session_id}/{filename}'
-    flag.video_snippet_path = rel_path
+    meta = flag.log.raw_metadata or {}
+    meta['snapshot_b64'] = b64
+    flag.log.raw_metadata = meta
+    flag.log.save(update_fields=['raw_metadata'])
+    flag.video_snippet_path = 'inline'
     flag.save(update_fields=['video_snippet_path'])
 
 
 def _save_audio_evidence(flag, pcm_bytes: bytes, sample_rate: int = 16000):
     """
-    Write raw 16-bit mono PCM to a WAV file and attach it to the flag.
-    This is the only evidence for audio_detected flags — the webcam image
-    at the moment of detection proves nothing about sound.
+    Store audio evidence metadata in EventLog.raw_metadata.
+    The raw PCM is not stored (too large for DB) — the metadata records
+    the speech ratio which is sufficient evidence for review.
     """
-    import uuid
-    import wave
-    from pathlib import Path
-    from django.conf import settings
-
-    session_id = str(flag.log.session_id)
-    audio_dir = Path(settings.MEDIA_ROOT) / 'audio' / session_id
-    audio_dir.mkdir(parents=True, exist_ok=True)
-
-    filename = f'{uuid.uuid4().hex}.wav'
-    wav_path = audio_dir / filename
-
-    with wave.open(str(wav_path), 'wb') as wf:
-        wf.setnchannels(1)       # mono
-        wf.setsampwidth(2)       # 16-bit
-        wf.setframerate(sample_rate)
-        wf.writeframes(pcm_bytes)
-
-    rel_path = f'audio/{session_id}/{filename}'
-    flag.video_snippet_path = rel_path
+    meta = flag.log.raw_metadata or {}
+    meta['audio_evidence'] = {
+        'sample_rate': sample_rate,
+        'duration_ms': int(len(pcm_bytes) / 2 / sample_rate * 1000),
+        'speech_ratio': meta.get('speech_ratio'),
+    }
+    flag.log.raw_metadata = meta
+    flag.log.save(update_fields=['raw_metadata'])
+    flag.video_snippet_path = 'inline'
     flag.save(update_fields=['video_snippet_path'])
 
 

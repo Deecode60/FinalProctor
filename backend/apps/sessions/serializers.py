@@ -46,7 +46,12 @@ class FlaggedEventSerializer(serializers.ModelSerializer):
         return 'low'
 
     def get_evidence_url(self, obj):
-        if not obj.video_snippet_path:
+        # Snapshot stored inline as base64 (no shared filesystem between worker/web)
+        meta = obj.log.raw_metadata or {}
+        b64 = meta.get('snapshot_b64')
+        if b64:
+            return f'data:image/jpeg;base64,{b64}'
+        if not obj.video_snippet_path or obj.video_snippet_path == 'inline':
             return None
         from django.conf import settings
         request = self.context.get('request')
