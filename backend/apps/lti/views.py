@@ -147,6 +147,7 @@ class LtiOIDCLoginView(View):
             target_link_uri = (
                 request.POST.get('target_link_uri')
                 or request.GET.get('target_link_uri')
+                or f"{getattr(settings, 'BACKEND_URL', 'https://finalproctor-production.up.railway.app')}/lti/launch/"
             )
             return oidc_login.redirect(target_link_uri)
         except Exception as exc:
