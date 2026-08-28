@@ -10,6 +10,14 @@ DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'FinalProctor <onboard
 
 DEBUG = False
 
+# ── Cache (Redis — shared across all Railway workers so LTI nonces are visible) ──
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+        'LOCATION': os.environ.get('REDIS_URL', ''),  # noqa: F405
+    }
+}
+
 DATABASES = {
     'default': dj_database_url.config(
         env='DATABASE_URL',
