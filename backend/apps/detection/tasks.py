@@ -248,11 +248,11 @@ def _push_flag_to_proctors(institution_id: str, session_id: str, flag_type: str,
 
 # Minimum seconds between consecutive flags of the same type for the same session.
 _FLAG_COOLDOWN = {
-    'face_not_visible': 30,
-    'head_turn':        20,
-    'gaze_off_screen':  15,
-    'phone_detected':   30,
-    'audio_detected':   15,
+    'face_not_visible': 15,
+    'head_turn':        10,
+    'gaze_off_screen':  10,
+    'phone_detected':   15,
+    'audio_detected':   10,
 }
 
 # Consecutive-frame debounce counters.  Key: (session_id, flag_type) -> int.
@@ -263,24 +263,19 @@ _BAD_FRAME_COUNTS: dict = defaultdict(int)
 
 # How many consecutive bad frames are needed before a flag is allowed.
 _FRAME_THRESHOLD = {
-    'face_not_visible': 3,
-    'head_turn':        3,
-    'gaze_off_screen':  4,
+    'face_not_visible': 1,
+    'head_turn':        1,
+    'gaze_off_screen':  1,
 }
 
 
 def _tick_bad_frame(session_id: str, flag_type: str, is_bad: bool) -> bool:
-    """
-    Increment the bad-frame counter when is_bad=True, reset when is_bad=False.
-    Returns True when the counter reaches the threshold, then resets so that the
-    next cooldown window can independently re-fire if the condition persists.
-    """
     key = (session_id, flag_type)
-    threshold = _FRAME_THRESHOLD.get(flag_type, 3)
+    threshold = _FRAME_THRESHOLD.get(flag_type, 1)
     if is_bad:
         _BAD_FRAME_COUNTS[key] += 1
         if _BAD_FRAME_COUNTS[key] >= threshold:
-            _BAD_FRAME_COUNTS[key] = 0  # reset so the next window can re-fire
+            _BAD_FRAME_COUNTS[key] = 0
             return True
         return False
     else:
@@ -471,11 +466,14 @@ def process_video_frame(self, session_id: str, frame_b64: str):
         logger.error('YOLO error session=%s: %s', session_id, exc)
 
     # ── Persist and broadcast ────────────────────────────────────────────────
+    logger.warning('DETECT result session=%s flags=%s', session_id, [f[0] for f in flags_raised])
     for event_type, confidence, metadata in flags_raised:
         try:
             if _is_in_cooldown(session_id, event_type):
+                logger.warning('DETECT flag=%s blocked by cooldown session=%s', event_type, session_id)
                 continue
             flag = _create_flag(session, event_type, confidence, metadata)
+            logger.warning('DETECT FLAG RAISED=%s conf=%.2f session=%s', event_type, confidence, session_id)
         except Exception as exc:
             logger.error('Flag persist error session=%s type=%s: %s', session_id, event_type, exc)
             continue
