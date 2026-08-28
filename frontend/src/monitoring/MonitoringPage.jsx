@@ -29,8 +29,9 @@ export default function MonitoringPage() {
     if (!sessionId || !token) return;
     const handleUnload = () => {
       try {
+        const base = import.meta.env.VITE_API_URL || '';
         navigator.sendBeacon(
-          '/api/sessions/end-by-token/',
+          `${base}/api/sessions/end-by-token/`,
           new Blob([JSON.stringify({ token })], { type: 'application/json' }),
         );
       } catch (_) {}
@@ -118,16 +119,13 @@ export default function MonitoringPage() {
         />
       )}
 
-      {/* Hidden video preview for debugging — remove in production */}
-      {process.env.NODE_ENV === 'development' && (
-        <video
-          ref={videoRef}
-          autoPlay
-          muted
-          playsInline
-          style={{ width: 160, height: 120, position: 'fixed', bottom: 8, right: 8, opacity: 0.5, borderRadius: 4 }}
-        />
-      )}
+      <video
+        ref={videoRef}
+        autoPlay
+        muted
+        playsInline
+        style={{ width: 160, height: 120, position: 'fixed', bottom: 8, right: 8, borderRadius: 4, opacity: 0.85 }}
+      />
     </div>
   );
 }
