@@ -19,7 +19,7 @@ export default function AdminCourses() {
   const [newDepts,  setNewDepts]  = useState([])
   const [newName,   setNewName]   = useState('')
   const [newCode,   setNewCode]   = useState('')
-  const [newSem,    setNewSem]    = useState('Both')
+  const [newSem,    setNewSem]    = useState('both')
   const [newSaving, setNewSaving] = useState(false)
   const [newError,  setNewError]  = useState('')
 
@@ -93,7 +93,7 @@ export default function AdminCourses() {
     setEditCourse(c)
     setEditName(c.course_name)
     setEditCode(c.course_code)
-    setEditSem(c.semester ?? 'Both')
+    setEditSem(c.semester ?? 'both')
     setEditOpen(true)
   }
 
@@ -207,9 +207,9 @@ export default function AdminCourses() {
                   <div className="field-grp">
                     <label>Semester</label>
                     <select className="field-inp" value={newSem} onChange={e => setNewSem(e.target.value)} style={{ appearance: 'auto' }}>
-                      <option value="First">First Semester</option>
-                      <option value="Second">Second Semester</option>
-                      <option value="Both">Both Semesters</option>
+                      <option value="first">First Semester</option>
+                      <option value="second">Second Semester</option>
+                      <option value="both">Both Semesters</option>
                     </select>
                   </div>
                 </div>
@@ -249,9 +249,9 @@ export default function AdminCourses() {
                   <div className="field-grp">
                     <label>Semester</label>
                     <select className="field-inp" value={editSem} onChange={e => setEditSem(e.target.value)} style={{ appearance: 'auto' }}>
-                      <option value="First">First Semester</option>
-                      <option value="Second">Second Semester</option>
-                      <option value="Both">Both Semesters</option>
+                      <option value="first">First Semester</option>
+                      <option value="second">Second Semester</option>
+                      <option value="both">Both Semesters</option>
                     </select>
                   </div>
                 </div>
