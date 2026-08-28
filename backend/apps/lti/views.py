@@ -135,8 +135,11 @@ class LtiOIDCLoginView(View):
     def _handle(self, request):
         if not _LTI_AVAILABLE:
             return HttpResponse('LTI not configured', status=503)
-        logger.warning('LTI OIDC — GET params: %r', dict(request.GET))
-        logger.warning('LTI OIDC — POST params: %r', dict(request.POST))
+        logger.warning('LTI OIDC — method: %s', request.method)
+        logger.warning('LTI OIDC — full path: %s', request.get_full_path())
+        logger.warning('LTI OIDC — query string: %r', request.META.get('QUERY_STRING', ''))
+        logger.warning('LTI OIDC — content type: %r', request.content_type)
+        logger.warning('LTI OIDC — body: %r', request.body[:500])
         try:
             tool_conf = _get_tool_conf()
             cookie_service = _CrossSiteCookieService(DjangoRequest(request))
